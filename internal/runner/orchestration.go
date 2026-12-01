@@ -40,7 +40,7 @@ var (
 	runLegacyCPU          = tests.CpuTest
 	runLegacyMemory       = tests.MemoryTest
 	runLegacyDisk         = tests.DiskTest
-	runLegacyMedia        = tests.MediaTest
+	runLegacyMedia        = tests.MediaTestForNetwork
 	runLegacySecurity     = utils.SecurityInfoCheck
 	runLegacyEmail        = tests.EmailCheckContext
 	runLegacyUpstream     = tests.UpstreamsCheckTextContext
@@ -61,6 +61,11 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 	if config == nil {
 		return
 	}
+	// The CLI and file-report paths enter without the API's readiness channel.
+	// Route tasks must see the addresses written by this run's basic stage.
+	if config.Choice == "2" && ctx.Value(identityReadyContextKey{}) == nil {
+		ctx = WithIdentityReady(ctx, make(chan struct{}))
+	}
 	network := preCheck.Connected && preCheck.StackType != "" && preCheck.StackType != "None"
 	ipv6Only := preCheck.IPv6Only()
 	if ipv6Only {
@@ -69,29 +74,53 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 	speedNetwork := speedNetworkForStack(preCheck.StackType)
 	var speedPreloads *tests.PrivateSpeedPreloads
 	var globalSpeedPreload *tests.GlobalSpeedPreload
+	// Captures may block on a provider; publishing only completed chapters keeps
+	// the last complete snapshot available to the interrupt handler.
+	var stageMutex sync.Mutex
+	var concurrentIPInfo string
+	publish := func(value string) {
+		outputMutex.Lock()
+		*output = value
+		outputMutex.Unlock()
+	}
 	emit := func(value string) {
 		if value == "" {
 			return
 		}
-		outputMutex.Lock()
+		if config.Choice == "2" && *output == "" {
+			if header := basicReportHeader(config); !strings.HasPrefix(value, header) {
+				value = header + value
+			}
+		}
 		fmt.Print(value)
-		*output += value
-		outputMutex.Unlock()
+		publish(*output + value)
 	}
 	plan := legacyWorkflowPlan{
 		fullConcurrent: config.Choice == "2",
 		basics: func(context.Context) {
-			*output = RunBasicTests(ctx, preCheck, config, basicInfo, securityInfo, *output, tempOutput, outputMutex)
+			publish(RunBasicTests(ctx, preCheck, config, basicInfo, securityInfo, *output, tempOutput, &stageMutex))
 		},
 		// The concurrent suite cannot use RunBasicTests directly: that helper
 		// temporarily redirects process-wide stdout. Keep the same visible text
 		// in a buffered section so every test can start before any one completes.
 		concurrentBasics: &bufferedTask{name: "basics", run: func(taskCtx context.Context) string {
-			return bufferedBasicSection(taskCtx, preCheck, config, basicInfo, securityInfo, infoMutex)
+			basic := bufferedBasicSection(taskCtx, preCheck, config, basicInfo, securityInfo, infoMutex)
+			if config.OnlyIpInfoCheck && !config.BasicStatus && network && taskCtx.Err() == nil {
+				// Publish addresses before waking route/structured consumers. The
+				// dedicated IP section is still displayed after the hardware stage.
+				tests.IPV4, tests.IPV6, concurrentIPInfo = utils.OnlyBasicsIpInfo(config.Language)
+			}
+			return basic
 		}},
 		afterHardware: func(context.Context) {
 			if config.OnlyIpInfoCheck && !config.BasicStatus && network {
-				*output = RunIpInfoCheck(ctx, config, *output, tempOutput, outputMutex)
+				if config.Choice == "2" {
+					if concurrentIPInfo != "" {
+						emit(legacySectionText(ipInfoTitle(config.Language), config, concurrentIPInfo))
+					}
+				} else {
+					publish(RunIpInfoCheck(ctx, config, *output, tempOutput, &stageMutex))
+				}
 			}
 		},
 		identityReady: signalIdentityReady,
@@ -129,7 +158,7 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 	if network {
 		if config.UtTestStatus && (config.Language != "zh" || !config.OnlyChinaTest) {
 			plan.independent = append(plan.independent, bufferedTask{name: "media", run: func(taskCtx context.Context) string {
-				return bufferedMediaSection(taskCtx, config, mediaInfo, infoMutex)
+				return bufferedMediaSection(taskCtx, config, preCheck, mediaInfo, infoMutex)
 			}})
 		}
 		if config.SecurityTestStatus {
@@ -193,16 +222,19 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 			} else {
 				plan.speed = func(context.Context) {
 					if config.Language == "zh" {
-						*output = runSpeedTestsWithNetworkAndPreload(ctx, config, *output, tempOutput, outputMutex, speedNetwork, speedPreloads, globalSpeedPreload)
+						publish(runSpeedTestsWithNetworkAndPreload(ctx, config, *output, tempOutput, &stageMutex, speedNetwork, speedPreloads, globalSpeedPreload))
 					} else {
-						*output = RunEnglishSpeedTestsWithNetworkAndPreload(ctx, config, *output, tempOutput, outputMutex, speedNetwork, globalSpeedPreload)
+						publish(RunEnglishSpeedTestsWithNetworkAndPreload(ctx, config, *output, tempOutput, &stageMutex, speedNetwork, globalSpeedPreload))
 					}
 				}
 			}
 		}
 	}
 	runLegacyWorkflowPlan(ctx, plan)
-	*output = AppendTimeInfo(config, *output, tempOutput, startTime, outputMutex)
+	if ctx.Err() != nil && *output == "" {
+		return
+	}
+	publish(AppendTimeInfo(config, *output, tempOutput, startTime, &stageMutex))
 }
 
 // runLegacyWorkflowPlan enforces the workflow barriers. Every concurrent task
@@ -274,10 +306,7 @@ func runFullyConcurrentLegacyWorkflow(ctx context.Context, plan legacyWorkflowPl
 		allTasks = append(allTasks, *plan.concurrentSpeed)
 	}
 	channels := startBufferedTasks(ctx, allTasks)
-	values, completed := collectBufferedTaskResults(ctx, channels)
-	if !completed {
-		return
-	}
+	values := collectBufferedTaskResults(ctx, channels)
 
 	hardwareStart := basicOffset
 	hardwareEnd := hardwareStart + len(plan.hardware)
@@ -351,34 +380,36 @@ func startBufferedTasks(ctx context.Context, tasks []bufferedTask) []<-chan stri
 		results[index] = result
 		task := tasks[index]
 		go func() {
-			value := ""
-			defer func() {
-				_ = recover()
-				result <- value
-				close(result)
-			}()
-			value = runBufferedTask(ctx, task)
+			defer close(result)
+			result <- runBufferedTask(ctx, task)
 		}()
 	}
 	return results
 }
 
-func collectBufferedTaskResults(ctx context.Context, results []<-chan string) ([]string, bool) {
+func collectBufferedTaskResults(ctx context.Context, results []<-chan string) []string {
 	values := make([]string, len(results))
 	for index, result := range results {
 		select {
 		case values[index] = <-result:
 		case <-ctx.Done():
-			return values, false
+			// Preserve completed later chapters even if an earlier one is stuck.
+			for pending := index; pending < len(results); pending++ {
+				select {
+				case values[pending] = <-results[pending]:
+				default:
+				}
+			}
+			return values
 		}
 	}
-	return values, true
+	return values
 }
 
 func runBufferedTask(ctx context.Context, task bufferedTask) (value string) {
 	defer func() {
 		if recover() != nil {
-			value = ""
+			value = " [ERROR] " + task.name + "\n"
 		}
 	}()
 	if task.run == nil {
@@ -417,7 +448,7 @@ func bufferedCPUSection(ctx context.Context, config *params.Config) string {
 	if title == "" {
 		return ""
 	}
-	return legacySectionText(title, config.Width, body.String())
+	return legacySectionText(title, config, body.String())
 }
 
 func bufferedMemorySection(ctx context.Context, config *params.Config) string {
@@ -429,7 +460,7 @@ func bufferedMemorySection(ctx context.Context, config *params.Config) string {
 	if config.Language == "zh" {
 		title = fmt.Sprintf("内存测试-通过%s测试", method)
 	}
-	return legacySectionText(title, config.Width, result)
+	return legacySectionText(title, config, result)
 }
 
 func bufferedDiskSection(ctx context.Context, config *params.Config) string {
@@ -448,7 +479,7 @@ func bufferedDiskSection(ctx context.Context, config *params.Config) string {
 				result = "磁盘测试未返回可用的性能数据。\n"
 			}
 		}
-		return legacySectionText(title, config.Width, result)
+		return legacySectionText(title, config, result)
 	}
 	if config.AutoChangeDiskMethod {
 		method, result := runLegacyDisk(config.Language, config.DiskTestMethod, config.DiskTestPath, config.DiskMultiCheck, config.AutoChangeDiskMethod)
@@ -459,17 +490,17 @@ func bufferedDiskSection(ctx context.Context, config *params.Config) string {
 	return section("dd", ddResult) + section("fio", fioResult)
 }
 
-func bufferedMediaSection(ctx context.Context, config *params.Config, mediaInfo *string, infoMutex *sync.Mutex) string {
-	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
+func bufferedMediaSection(ctx context.Context, config *params.Config, preCheck utils.NetCheckResult, mediaInfo *string, infoMutex *sync.Mutex) string {
+	if config == nil || ctx.Err() != nil {
 		return ""
 	}
-	result := runLegacyMedia(config.Language, config.UnlockTestRegion, config.UnlockTestIPVersion, config.UnlockTestShowIP)
+	result := runLegacyMedia(config.Language, config.UnlockTestRegion, config.UnlockTestIPVersion, preCheck)
 	setBufferedInfo(mediaInfo, result, infoMutex)
 	title := "Cross-Border-Platform-Unlock"
 	if config.Language == "zh" {
 		title = "跨国平台解锁"
 	}
-	return legacySectionText(title, config.Width, result)
+	return legacySectionText(title, config, result)
 }
 
 func bufferedSecuritySection(ctx context.Context, config *params.Config, securityInfo *string, infoMutex *sync.Mutex) string {
@@ -482,7 +513,7 @@ func bufferedSecuritySection(ctx context.Context, config *params.Config, securit
 	if config.Language == "zh" {
 		title = "IP质量检测"
 	}
-	return legacySectionText(title, config.Width, result)
+	return legacySectionText(title, config, result)
 }
 
 func bufferedEmailSection(ctx context.Context, config *params.Config, emailInfo *string, infoMutex *sync.Mutex) string {
@@ -495,21 +526,21 @@ func bufferedEmailSection(ctx context.Context, config *params.Config, emailInfo 
 	if config.Language == "zh" {
 		title = "邮件端口检测"
 	}
-	return legacySectionText(title, config.Width, result)
+	return legacySectionText(title, config, result)
 }
 
 func bufferedUpstreamSection(ctx context.Context, config *params.Config, ipv6Only bool) string {
 	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
 		return ""
 	}
-	return legacySectionText("上游及回程线路检测", config.Width, runLegacyUpstream(ctx, config.Language, ipv6Only))
+	return legacySectionText("上游及回程线路检测", config, runLegacyUpstream(ctx, config.Language, ipv6Only))
 }
 
 func bufferedRouteSection(ctx context.Context, config *params.Config, ipv6Only bool) string {
 	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
 		return ""
 	}
-	return legacySectionText("三网回程路由检测", config.Width, runLegacyRoute(ctx, config.Language, config.Nt3Location, config.Nt3CheckType, ipv6Only))
+	return legacySectionText("三网回程路由检测", config, runLegacyRoute(ctx, config.Language, config.Nt3Location, config.Nt3CheckType, ipv6Only))
 }
 
 func bufferedConfiguredPing(ctx context.Context, config *params.Config, ptInfo *string, infoMutex *sync.Mutex, includeTitle, ipv6Only bool) string {
@@ -547,7 +578,7 @@ func bufferedPingPart(config *params.Config, body string, includeTitle bool) str
 	if config.Language == "zh" {
 		title = "PING值检测"
 	}
-	return legacySectionText(title, config.Width, body)
+	return legacySectionText(title, config, body)
 }
 
 func bufferedTCPSection(ctx context.Context, config *params.Config) string {
@@ -573,7 +604,7 @@ func bufferedTCPSection(ctx context.Context, config *params.Config) string {
 	if config.Language == "zh" {
 		title = "TCP握手延迟"
 	}
-	return legacySectionText(title, config.Width, formatted+"\n")
+	return legacySectionText(title, config, formatted+"\n")
 }
 
 func setBufferedInfo(target *string, value string, mutex *sync.Mutex) {
@@ -587,7 +618,14 @@ func setBufferedInfo(target *string, value string, mutex *sync.Mutex) {
 	*target = value
 }
 
-func legacySectionText(title string, width int, body string) string {
+func legacySectionText(title string, config *params.Config, body string) string {
+	if strings.TrimSpace(body) == "" {
+		body = "No result returned.\n"
+		if config.Language == "zh" {
+			body = "未返回检测结果。\n"
+		}
+	}
+	width := config.Width
 	if width <= 0 {
 		width = 80
 	}

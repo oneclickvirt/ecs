@@ -489,3 +489,25 @@ func TestPrintCenteredTitle_Width(t *testing.T) {
 		})
 	}
 }
+
+func TestCaptureOutputRestoresStreamsAfterPanic(t *testing.T) {
+	stdout, stderr := os.Stdout, os.Stderr
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("capture swallowed the provider panic")
+			}
+		}()
+		CaptureOutputSilent(func() {
+			fmt.Print("partial output")
+			fmt.Fprint(os.Stderr, "partial diagnostic")
+			panic("fixture")
+		})
+	}()
+	if os.Stdout != stdout || os.Stderr != stderr {
+		t.Fatal("next report would inherit a previous capture pipe")
+	}
+	if got := CaptureOutputSilent(func() { fmt.Println("next chapter") }); got != " next chapter\n" {
+		t.Fatalf("next chapter = %q", got)
+	}
+}

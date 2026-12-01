@@ -9,14 +9,19 @@ const root = process.argv[2]
 if (!root) throw new Error('Pass an isolated DSH runtime directory containing node_modules')
 const require = createRequire(path.join(path.resolve(root), 'package.json'))
 const load = name => import(pathToFileURL(require.resolve(name)))
-const [{ Context }, prompt, tools, executor] = await Promise.all(['@deepseek-ai/cordis', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-tools', '@deepseek-ai/dsh-tool-executor-native'].map(load))
+const registry = process.argv[3] || '@deepseek-ai/dsh-tool-executor-native'
+const [{ Context }, prompt, tools, native] = await Promise.all(['@deepseek-ai/cordis', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-tools', registry].map(load))
 const directory = await mkdtemp(path.join(os.tmpdir(), 'goecs-real-dsh-')), ctx = new Context()
 try {
+  if (registry === '@deepseek-ai/dsh-tool-registry-native') {
+    const projections = await load('@deepseek-ai/dsh-session-projection')
+    await ctx.plugin(projections.default)
+  }
   await ctx.plugin(prompt.default)
   await ctx.plugin(tools.default)
-  await ctx.plugin(executor)
+  await ctx.plugin(native)
   await ctx.plugin(Plugin, { stateDir: directory })
-  const schemas = ctx.tools.schemas()
+  const schemas = typeof ctx.tools.schemas === 'function' ? ctx.tools.schemas() : ctx.tools.getAll()
   assert.deepEqual(schemas.map(s => s.name).sort(), ['goecs_info', 'goecs_run', 'goecs_task'])
   const response = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: 'goecs-test-info', name: 'goecs_info', arguments: JSON.stringify({ action: 'status' }) }], signal: new AbortController().signal })
   const result = response.results[0].result

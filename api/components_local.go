@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -580,12 +581,9 @@ func structuredIdentity(ctx context.Context) (string, string) {
 				return
 			}
 			defer response.Body.Close()
-			buffer := make([]byte, 128)
-			count, _ := response.Body.Read(buffer)
-			address := strings.TrimSpace(string(buffer[:count]))
-			parsed := net.ParseIP(address)
-			if response.StatusCode != http.StatusOK || parsed == nil || (probe.version == "ipv4") != (parsed.To4() != nil) {
-				address = ""
+			address := ""
+			if response.StatusCode == http.StatusOK {
+				address = readPublicIP(response.Body, probe.version)
 			}
 			results <- identityResult{version: probe.version, address: address}
 		}(probe)
@@ -604,6 +602,20 @@ func structuredIdentity(ctx context.Context) (string, string) {
 		}
 	}
 	return ipv4, ipv6
+}
+
+func readPublicIP(body io.Reader, version string) string {
+	const limit = 128
+	buffer, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil || len(buffer) > limit {
+		return ""
+	}
+	address := strings.TrimSpace(string(buffer))
+	parsed := net.ParseIP(address)
+	if parsed == nil || (version == "ipv4") != (parsed.To4() != nil) {
+		return ""
+	}
+	return address
 }
 
 func mergeComponentTCPTargets(targets []TCPTarget) []TCPTarget {

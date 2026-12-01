@@ -718,13 +718,15 @@ func TestOrderedBufferedTaskPanicCannotBlockFollowingChapter(t *testing.T) {
 		}, func(value string) { emitted <- value })
 		close(done)
 	}()
-	select {
-	case got := <-emitted:
-		if got != "next\n" {
-			t.Fatalf("unexpected post-panic output %q", got)
+	for _, want := range []string{" [ERROR] panic\n", "next\n"} {
+		select {
+		case got := <-emitted:
+			if got != want {
+				t.Fatalf("post-panic output = %q, want %q", got, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("provider panic blocked the ordered drain")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("provider panic blocked the ordered drain")
 	}
 	<-done
 }

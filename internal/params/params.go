@@ -666,6 +666,10 @@ func (c *Config) RestoreUserSetParams(saved map[string]interface{}) {
 
 // ValidateParams validates parameter values
 func (c *Config) ValidateParams() {
+	warnings := os.Stdout
+	if c.JSONPath == "-" {
+		warnings = os.Stderr
+	}
 	c.Language = strings.ToLower(strings.TrimSpace(c.Language))
 	c.CpuTestMethod = strings.ToLower(strings.TrimSpace(c.CpuTestMethod))
 	c.CpuTestThreadMode = strings.ToLower(strings.TrimSpace(c.CpuTestThreadMode))
@@ -718,9 +722,9 @@ func (c *Config) ValidateParams() {
 	}
 	if c.TCPTextFormat != "compact" && c.TCPTextFormat != "full" {
 		if c.Language == "zh" {
-			fmt.Printf("警告: TCP输出格式 '%s' 无效，使用默认值 'compact'\n", c.TCPTextFormat)
+			fmt.Fprintf(warnings, "警告: TCP输出格式 '%s' 无效，使用默认值 'compact'\n", c.TCPTextFormat)
 		} else {
-			fmt.Printf("Warning: Invalid TCP output format '%s', using default 'compact'\n", c.TCPTextFormat)
+			fmt.Fprintf(warnings, "Warning: Invalid TCP output format '%s', using default 'compact'\n", c.TCPTextFormat)
 		}
 		c.TCPTextFormat = "compact"
 	}
@@ -738,9 +742,9 @@ func (c *Config) ValidateParams() {
 	}
 	if c.DNSMode != "auto" && c.DNSMode != "system" && c.DNSMode != "doh" && c.DNSMode != "dot" {
 		if c.Language == "zh" {
-			fmt.Printf("警告: DNS模式 '%s' 无效，使用默认值 'auto'\n", c.DNSMode)
+			fmt.Fprintf(warnings, "警告: DNS模式 '%s' 无效，使用默认值 'auto'\n", c.DNSMode)
 		} else {
-			fmt.Printf("Warning: Invalid DNS mode '%s', using default 'auto'\n", c.DNSMode)
+			fmt.Fprintf(warnings, "Warning: Invalid DNS mode '%s', using default 'auto'\n", c.DNSMode)
 		}
 		c.DNSMode = "auto"
 	}
@@ -748,9 +752,9 @@ func (c *Config) ValidateParams() {
 	validCpuMethods := map[string]bool{"sysbench": true, "geekbench": true, "winsat": true}
 	if !validCpuMethods[c.CpuTestMethod] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: CPU测试方法 '%s' 无效，使用默认值 'sysbench'\n", c.CpuTestMethod)
+			fmt.Fprintf(warnings, "警告: CPU测试方法 '%s' 无效，使用默认值 'sysbench'\n", c.CpuTestMethod)
 		} else {
-			fmt.Printf("Warning: Invalid CPU test method '%s', using default 'sysbench'\n", c.CpuTestMethod)
+			fmt.Fprintf(warnings, "Warning: Invalid CPU test method '%s', using default 'sysbench'\n", c.CpuTestMethod)
 		}
 		c.CpuTestMethod = "sysbench"
 	}
@@ -758,9 +762,9 @@ func (c *Config) ValidateParams() {
 	validThreadModes := map[string]bool{"single": true, "multi": true}
 	if !validThreadModes[c.CpuTestThreadMode] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: CPU线程模式 '%s' 无效，使用默认值 'multi'\n", c.CpuTestThreadMode)
+			fmt.Fprintf(warnings, "警告: CPU线程模式 '%s' 无效，使用默认值 'multi'\n", c.CpuTestThreadMode)
 		} else {
-			fmt.Printf("Warning: Invalid CPU thread mode '%s', using default 'multi'\n", c.CpuTestThreadMode)
+			fmt.Fprintf(warnings, "Warning: Invalid CPU thread mode '%s', using default 'multi'\n", c.CpuTestThreadMode)
 		}
 		c.CpuTestThreadMode = "multi"
 	}
@@ -768,9 +772,9 @@ func (c *Config) ValidateParams() {
 	validMemoryMethods := map[string]bool{"stream": true, "sysbench": true, "dd": true, "winsat": true, "auto": true}
 	if !validMemoryMethods[c.MemoryTestMethod] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: 内存测试方法 '%s' 无效，使用默认值 'stream'\n", c.MemoryTestMethod)
+			fmt.Fprintf(warnings, "警告: 内存测试方法 '%s' 无效，使用默认值 'stream'\n", c.MemoryTestMethod)
 		} else {
-			fmt.Printf("Warning: Invalid memory test method '%s', using default 'stream'\n", c.MemoryTestMethod)
+			fmt.Fprintf(warnings, "Warning: Invalid memory test method '%s', using default 'stream'\n", c.MemoryTestMethod)
 		}
 		c.MemoryTestMethod = "stream"
 	}
@@ -778,9 +782,9 @@ func (c *Config) ValidateParams() {
 	validDiskMethods := map[string]bool{"fio": true, "dd": true, "winsat": true}
 	if !validDiskMethods[c.DiskTestMethod] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: 磁盘测试方法 '%s' 无效，使用默认值 'fio'\n", c.DiskTestMethod)
+			fmt.Fprintf(warnings, "警告: 磁盘测试方法 '%s' 无效，使用默认值 'fio'\n", c.DiskTestMethod)
 		} else {
-			fmt.Printf("Warning: Invalid disk test method '%s', using default 'fio'\n", c.DiskTestMethod)
+			fmt.Fprintf(warnings, "Warning: Invalid disk test method '%s', using default 'fio'\n", c.DiskTestMethod)
 		}
 		c.DiskTestMethod = "fio"
 	}
@@ -788,9 +792,9 @@ func (c *Config) ValidateParams() {
 	validNt3Locations := map[string]bool{"GZ": true, "SH": true, "BJ": true, "CD": true, "ALL": true}
 	if !validNt3Locations[c.Nt3Location] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: NT3测试位置 '%s' 无效，使用默认值 'GZ'\n", c.Nt3Location)
+			fmt.Fprintf(warnings, "警告: NT3测试位置 '%s' 无效，使用默认值 'GZ'\n", c.Nt3Location)
 		} else {
-			fmt.Printf("Warning: Invalid NT3 location '%s', using default 'GZ'\n", c.Nt3Location)
+			fmt.Fprintf(warnings, "Warning: Invalid NT3 location '%s', using default 'GZ'\n", c.Nt3Location)
 		}
 		c.Nt3Location = "GZ"
 	}
@@ -798,25 +802,25 @@ func (c *Config) ValidateParams() {
 	validNt3Types := map[string]bool{"both": true, "ipv4": true, "ipv6": true}
 	if !validNt3Types[c.Nt3CheckType] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: NT3测试类型 '%s' 无效，使用默认值 'ipv4'\n", c.Nt3CheckType)
+			fmt.Fprintf(warnings, "警告: NT3测试类型 '%s' 无效，使用默认值 'ipv4'\n", c.Nt3CheckType)
 		} else {
-			fmt.Printf("Warning: Invalid NT3 check type '%s', using default 'ipv4'\n", c.Nt3CheckType)
+			fmt.Fprintf(warnings, "Warning: Invalid NT3 check type '%s', using default 'ipv4'\n", c.Nt3CheckType)
 		}
 		c.Nt3CheckType = "ipv4"
 	}
 
 	if c.SpNum <= 0 {
 		if c.Language == "zh" {
-			fmt.Printf("警告: 测速节点数量 '%d' 无效，使用默认值 2\n", c.SpNum)
+			fmt.Fprintf(warnings, "警告: 测速节点数量 '%d' 无效，使用默认值 2\n", c.SpNum)
 		} else {
-			fmt.Printf("Warning: Invalid speed test node count '%d', using default 2\n", c.SpNum)
+			fmt.Fprintf(warnings, "Warning: Invalid speed test node count '%d', using default 2\n", c.SpNum)
 		}
 		c.SpNum = 2
 	}
 
 	validLanguages := map[string]bool{"zh": true, "en": true}
 	if !validLanguages[c.Language] {
-		fmt.Printf("Warning: Invalid language '%s', using default 'zh'\n", c.Language)
+		fmt.Fprintf(warnings, "Warning: Invalid language '%s', using default 'zh'\n", c.Language)
 		c.Language = "zh"
 	}
 
@@ -829,9 +833,9 @@ func (c *Config) ValidateParams() {
 	}
 	if !validUnlockRegions[c.UnlockTestRegion] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: 解锁测试地区 '%s' 无效，使用默认值 '0'\n", c.UnlockTestRegion)
+			fmt.Fprintf(warnings, "警告: 解锁测试地区 '%s' 无效，使用默认值 '0'\n", c.UnlockTestRegion)
 		} else {
-			fmt.Printf("Warning: Invalid unlock test region '%s', using default '0'\n", c.UnlockTestRegion)
+			fmt.Fprintf(warnings, "Warning: Invalid unlock test region '%s', using default '0'\n", c.UnlockTestRegion)
 		}
 		c.UnlockTestRegion = "0"
 	}
@@ -839,9 +843,9 @@ func (c *Config) ValidateParams() {
 	validIPVersions := map[string]bool{"auto": true, "ipv4": true, "ipv6": true}
 	if !validIPVersions[c.UnlockTestIPVersion] {
 		if c.Language == "zh" {
-			fmt.Printf("警告: 解锁测试IP版本 '%s' 无效，使用默认值 'auto'\n", c.UnlockTestIPVersion)
+			fmt.Fprintf(warnings, "警告: 解锁测试IP版本 '%s' 无效，使用默认值 'auto'\n", c.UnlockTestIPVersion)
 		} else {
-			fmt.Printf("Warning: Invalid unlock test IP version '%s', using default 'auto'\n", c.UnlockTestIPVersion)
+			fmt.Fprintf(warnings, "Warning: Invalid unlock test IP version '%s', using default 'auto'\n", c.UnlockTestIPVersion)
 		}
 		c.UnlockTestIPVersion = "auto"
 	}

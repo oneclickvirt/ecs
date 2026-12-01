@@ -4,6 +4,7 @@ package tests
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -93,6 +94,28 @@ func TestPrivateSpeedServerListCachesStableFailure(t *testing.T) {
 	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("registry loader calls = %d, want 1", got)
+	}
+}
+
+func TestPreloadReportsUnavailableRegistryToAllCarriers(t *testing.T) {
+	for _, failure := range []string{"panic", "empty"} {
+		t.Run(failure, func(t *testing.T) {
+			resetPrivateSpeedRegistryForTest(t, func(pst.Network) (*pst.ServerList, error) {
+				if failure == "panic" {
+					panic("provider failure")
+				}
+				return nil, nil
+			})
+			operators := []string{"ct", "cu", "cmcc"}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			batch := StartPrivateSpeedPreloads(ctx, operators, "tcp4")
+			for _, operator := range operators {
+				if _, err := batch.Wait(ctx, operator); err == nil || ctx.Err() != nil {
+					t.Fatalf("%s: preload error = %v, context = %v", operator, err, ctx.Err())
+				}
+			}
+		})
 	}
 }
 

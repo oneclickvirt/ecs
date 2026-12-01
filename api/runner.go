@@ -136,7 +136,7 @@ func RunAllTestsContext(parent context.Context, preCheck utils.NetCheckResult, c
 	var (
 		wg1, wg2, wg3                                         sync.WaitGroup
 		basicInfo, securityInfo, emailInfo, mediaInfo, ptInfo string
-		output, tempOutput                                    string
+		workflowOutput, tempOutput                            string
 		outputMutex                                           sync.Mutex
 		infoMutex                                             sync.Mutex
 	)
@@ -148,7 +148,8 @@ func RunAllTestsContext(parent context.Context, preCheck utils.NetCheckResult, c
 	// structured adapters still collect machine-readable payloads below, but
 	// they must never replace the established option-1 sections with a second
 	// table layout.
-	legacyConfig := legacyConfigForStructured(config)
+	legacySettings := *config
+	legacyConfig := legacyConfigForStructured(&legacySettings)
 	if UsesStructuredComponents() {
 		configureStructuredLogging(config.EnableLogger)
 	}
@@ -161,15 +162,15 @@ func RunAllTestsContext(parent context.Context, preCheck utils.NetCheckResult, c
 		case "zh":
 			runner.RunChineseTests(workflowCtx, preCheck, legacyConfig, &wg1, &wg2, &wg3,
 				&basicInfo, &securityInfo, &emailInfo, &mediaInfo, &ptInfo,
-				&output, tempOutput, startTime, &outputMutex, &infoMutex)
+				&workflowOutput, tempOutput, startTime, &outputMutex, &infoMutex)
 		case "en":
 			runner.RunEnglishTests(workflowCtx, preCheck, legacyConfig, &wg1, &wg2, &wg3,
 				&basicInfo, &securityInfo, &emailInfo, &mediaInfo, &ptInfo,
-				&output, tempOutput, startTime, &outputMutex, &infoMutex)
+				&workflowOutput, tempOutput, startTime, &outputMutex, &infoMutex)
 		default:
 			runner.RunChineseTests(workflowCtx, preCheck, legacyConfig, &wg1, &wg2, &wg3,
 				&basicInfo, &securityInfo, &emailInfo, &mediaInfo, &ptInfo,
-				&output, tempOutput, startTime, &outputMutex, &infoMutex)
+				&workflowOutput, tempOutput, startTime, &outputMutex, &infoMutex)
 		}
 	}()
 	extrasChannel := make(chan structuredExtras, 1)
@@ -184,11 +185,16 @@ func RunAllTestsContext(parent context.Context, preCheck utils.NetCheckResult, c
 		}
 		extrasChannel <- collectStructuredExtras(ctx, preCheck, &structuredConfig)
 	}()
+	var output string
 	workflowFinished := true
 	select {
 	case <-workflowDone:
+		output = workflowOutput
 	case <-ctx.Done():
 		workflowFinished = false
+		outputMutex.Lock()
+		output = workflowOutput
+		outputMutex.Unlock()
 	}
 	if workflowFinished && config.AnalyzeResult {
 		output = runner.AppendAnalysisSummary(config, output, tempOutput, &outputMutex)
@@ -202,9 +208,7 @@ func RunAllTestsContext(parent context.Context, preCheck utils.NetCheckResult, c
 		}
 	} else {
 		// Do not wait for legacy synchronous providers after the global
-		// deadline. The structured result intentionally omits in-flight text
-		// and payloads rather than racing their output buffers.
-		output = ""
+		// deadline. The text snapshot contains only published chapters.
 		select {
 		case extras = <-extrasChannel:
 		default:

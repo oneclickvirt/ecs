@@ -7,12 +7,9 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/oneclickvirt/ecs/internal/params"
 )
 
 func TestSignalAfterSoftDeadlineForceExits(t *testing.T) {
@@ -26,11 +23,7 @@ func TestSignalAfterSoftDeadlineForceExits(t *testing.T) {
 		cancel()
 		sig := make(chan os.Signal, 1)
 		sig <- os.Interrupt
-		config := params.NewConfig("test")
-		start := time.Now()
-		var output string
-		var outputMutex sync.Mutex
-		HandleSignalInterrupt(ctx, cancel, sig, config, &start, &output, "", make(chan bool, 1), &outputMutex)
+		HandleSignalInterrupt(ctx, cancel, sig, make(chan struct{}), func() {})
 		os.Exit(99)
 	}
 

@@ -251,6 +251,13 @@ func (p *PrivateSpeedPreloads) load(ctx context.Context, operators []string) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			defer func() {
+				if recover() != nil {
+					mu.Lock()
+					p.preloadErr[operator] = fmt.Errorf("测速候选预加载不可用")
+					mu.Unlock()
+				}
+			}()
 			carrier, ok := privateSpeedCarrier(operator)
 			if !ok {
 				mu.Lock()

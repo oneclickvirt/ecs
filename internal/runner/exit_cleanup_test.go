@@ -1,9 +1,41 @@
 package runner
 
 import (
+	"context"
+	"os"
+	"os/exec"
 	"sync"
 	"testing"
+	"time"
 )
+
+func TestStopBenchmarkChildren(t *testing.T) {
+	const role = "GOECS_CHILD_CLEANUP_TEST"
+	switch os.Getenv(role) {
+	case "child":
+		time.Sleep(20 * time.Second)
+		return
+	case "parent":
+		child := exec.Command(os.Args[0], "-test.run=^TestStopBenchmarkChildren$")
+		child.Env = append(os.Environ(), role+"=child")
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer child.Process.Kill()
+		StopBenchmarkChildren()
+		if err := child.Wait(); err == nil {
+			t.Fatal("benchmark child continued after cancellation")
+		}
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	parent := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStopBenchmarkChildren$")
+	parent.Env = append(os.Environ(), role+"=parent")
+	if output, err := parent.CombinedOutput(); err != nil {
+		t.Fatalf("cleanup process: %v: %s", err, output)
+	}
+}
 
 func TestRunExitCleanupRunsOnceConcurrently(t *testing.T) {
 	var mu sync.Mutex

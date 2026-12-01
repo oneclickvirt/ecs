@@ -3,6 +3,7 @@ package menu
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"regexp"
@@ -43,7 +44,9 @@ func GetMenuChoice(language string) string {
 		} else {
 			fmt.Print("Please enter your choice: ")
 		}
-		fmt.Scanln(&input)
+		if _, err := fmt.Scanln(&input); err == io.EOF {
+			return "0"
+		}
 		input = strings.TrimSpace(input)
 		input = strings.TrimRight(input, "\n")
 

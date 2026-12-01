@@ -2,8 +2,14 @@ package runner
 
 import (
 	"context"
+	"runtime"
+	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/oneclickvirt/ecs/internal/params"
+	"github.com/oneclickvirt/ecs/utils"
 )
 
 // The first network chapter must become visible after fio even when a later
@@ -157,5 +163,54 @@ func TestFullConcurrentWorkflowKeepsOutputBufferedUntilAllStagesFinish(t *testin
 		if got := <-emitted; got != want {
 			t.Fatalf("concurrent chapter = %q, want %q", got, want)
 		}
+	}
+}
+
+// CLI and JSON-file runs do not receive the readiness channel supplied by the
+// structured API. Their dependent route tasks still need the same guarantee.
+func TestConcurrentCLIUsesPrecheckAndPublishesIdentity(t *testing.T) {
+	cfg := &params.Config{Choice: "2", Language: "zh", UtTestStatus: true, BacktraceStatus: true}
+	network := utils.NetCheckResult{Connected: true, StackType: "IPv4", HasIPv4: true}
+	oldMedia, oldUpstream := runLegacyMedia, runLegacyUpstream
+	t.Cleanup(func() { runLegacyMedia, runLegacyUpstream = oldMedia, oldUpstream })
+	runLegacyMedia = func(language, region, version string, received utils.NetCheckResult) string {
+		if received != network {
+			t.Errorf("unlock network = %+v, want %+v", received, network)
+		}
+		return "Provider    YES\n"
+	}
+	runLegacyUpstream = func(ctx context.Context, language string, ipv6Only bool) string {
+		ready, _ := ctx.Value(identityReadyContextKey{}).(*identityReadiness)
+		if ready == nil {
+			t.Error("concurrent CLI omitted the IP identity publication channel")
+		} else {
+			select {
+			case <-ready.done:
+			default:
+				t.Error("route check read IP identity before publication")
+			}
+		}
+		return "route complete\n"
+	}
+	var basic, security, email, media, ping, output string
+	var outputMu, infoMu sync.Mutex
+	runLegacyTests(context.Background(), network, cfg, nil, nil, nil, &basic, &security, &email, &media, &ping,
+		&output, "", time.Now(), &outputMu, &infoMu)
+	if !strings.Contains(output, "Provider    YES") || (runtime.GOOS != "windows" && !strings.Contains(output, "route complete")) {
+		t.Fatalf("missing concurrent chapter: %q", output)
+	}
+}
+
+func TestCanceledConcurrentReportKeepsCompletedChaptersInOrder(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan string, 1)
+	pending := make(chan string, 1)
+	last := make(chan string, 1)
+	first <- "basic"
+	last <- "media"
+	cancel()
+	got := collectBufferedTaskResults(ctx, []<-chan string{first, pending, last})
+	if len(got) != 3 || got[0] != "basic" || got[1] != "" || got[2] != "media" {
+		t.Fatalf("completed chapters lost at cancellation: %q", got)
 	}
 }

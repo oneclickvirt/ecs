@@ -53,6 +53,12 @@ func privateSpeedServerListWithNetwork(network pst.Network) (*pst.ServerList, er
 	privateSpeedRegistryMu.Unlock()
 
 	entry.once.Do(func() {
+		defer func() {
+			if recover() != nil || (entry.list == nil && entry.err == nil) {
+				entry.list = nil
+				entry.err = fmt.Errorf("speedtest registry unavailable")
+			}
+		}()
 		entry.list, entry.err = privateSpeedRegistryLoader(network)
 	})
 	return entry.list, entry.err

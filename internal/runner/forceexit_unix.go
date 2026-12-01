@@ -4,8 +4,8 @@ package runner
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -38,9 +38,7 @@ func isTerminal(fd int) bool {
 func forceExit(code int) {
 	runExitCleanup()
 	pid := os.Getpid()
-	for _, child := range descendantPIDs(pid) {
-		_ = syscall.Kill(child, syscall.SIGKILL)
-	}
+	StopBenchmarkChildren()
 	pgid, err := syscall.Getpgid(os.Getpid())
 	if err == nil && pgid == pid {
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
@@ -48,10 +46,39 @@ func forceExit(code int) {
 	os.Exit(code)
 }
 
+// StopBenchmarkChildren releases benchmark processes still holding the CLI's
+// terminal or report pipes after cancellation, including detached process groups.
+func StopBenchmarkChildren() {
+	for _, pid := range descendantPIDs(os.Getpid()) {
+		proc, err := os.FindProcess(pid)
+		if err == nil {
+			_ = proc.Kill()
+			_ = proc.Release()
+		}
+	}
+}
+
 func descendantPIDs(root int) []int {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
-		return nil
+		// macOS and FreeBSD may have no procfs mounted.
+		data, err := exec.Command("ps", "-A", "-o", "pid=,ppid=").Output()
+		if err != nil {
+			return nil
+		}
+		parents := make(map[int]int)
+		for line := range strings.SplitSeq(string(data), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) != 2 {
+				continue
+			}
+			pid, pidErr := strconv.Atoi(fields[0])
+			parent, parentErr := strconv.Atoi(fields[1])
+			if pidErr == nil && parentErr == nil && pid > 0 {
+				parents[pid] = parent
+			}
+		}
+		return descendantsFromParents(root, parents)
 	}
 	parents := make(map[int]int, len(entries))
 	for _, entry := range entries {
@@ -82,26 +109,6 @@ func parseProcStatParent(data []byte) (int, bool) {
 	}
 	parent, err := strconv.Atoi(fields[1])
 	return parent, err == nil && parent >= 0
-}
-
-func descendantsFromParents(root int, parents map[int]int) []int {
-	children := make(map[int][]int)
-	for pid, parent := range parents {
-		children[parent] = append(children[parent], pid)
-	}
-	for parent := range children {
-		sort.Ints(children[parent])
-	}
-	result := make([]int, 0)
-	var visit func(int)
-	visit = func(parent int) {
-		for _, child := range children[parent] {
-			visit(child)
-			result = append(result, child)
-		}
-	}
-	visit(root)
-	return result
 }
 
 // ForceExit terminates this process and any benchmark subprocesses at the

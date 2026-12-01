@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,7 +13,7 @@ import (
 
 var ansiOutputPattern = regexp.MustCompile("\x1b\\[[0-9;]+[A-Za-z]")
 
-var uploadTextContext = utils.UploadTextContext
+var uploadReportContext = utils.UploadReportContext
 
 type FinalizeResult struct {
 	TextPath string `json:"text_path,omitempty"`
@@ -39,17 +38,18 @@ func FinalizeRunResultContext(ctx context.Context, preCheck NetCheckResult, conf
 	var finalErr error
 
 	if config.JSONPath != "" && config.JSONPath != "-" && len(result.JSON) > 0 {
-		if err := writeResultFile(ctx, config.JSONPath, append(append([]byte(nil), result.JSON...), '\n')); err != nil {
+		if err := utils.WriteReportFile(ctx, config.JSONPath, append(append([]byte(nil), result.JSON...), '\n')); err != nil {
 			finalErr = errors.Join(finalErr, fmt.Errorf("write JSON report: %w", err))
 		} else {
 			finalized.JSONPath = config.JSONPath
 		}
 	}
 
+	var reportBytes []byte
 	textPath := strings.TrimSpace(config.FilePath)
 	if textPath != "" && !config.PrivacyMode && result.Output != "" {
-		cleaned := ansiOutputPattern.ReplaceAllString(result.Output, "")
-		if err := writeResultFile(ctx, textPath, []byte(cleaned)); err != nil {
+		reportBytes = []byte(ansiOutputPattern.ReplaceAllString(result.Output, ""))
+		if err := utils.WriteReportFile(ctx, textPath, reportBytes); err != nil {
 			finalErr = errors.Join(finalErr, fmt.Errorf("write text report: %w", err))
 		} else {
 			finalized.TextPath = textPath
@@ -68,7 +68,7 @@ func FinalizeRunResultContext(ctx context.Context, preCheck NetCheckResult, conf
 		return finalized, errors.Join(finalErr, fmt.Errorf("resolve upload path: %w", err))
 	}
 	progressStarted(ctx, "upload")
-	httpURL, httpsURL, err := uploadTextContext(ctx, absolute)
+	httpURL, httpsURL, err := uploadReportContext(ctx, absolute, reportBytes)
 	if err != nil {
 		progressCompleted(ctx, "upload", ReportStatusError, err.Error())
 		return finalized, errors.Join(finalErr, fmt.Errorf("upload result: %w", err))
@@ -76,25 +76,6 @@ func FinalizeRunResultContext(ctx context.Context, preCheck NetCheckResult, conf
 	finalized.HTTPURL, finalized.HTTPSURL = httpURL, httpsURL
 	progressCompleted(ctx, "upload", ReportStatusOK, "")
 	return finalized, finalErr
-}
-
-func writeResultFile(ctx context.Context, path string, data []byte) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if err := file.Chmod(0o600); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if _, err := file.Write(data); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
 }
 
 func uploadAllowed(ctx context.Context, preCheck NetCheckResult, config *Config, result *RunResult) bool {

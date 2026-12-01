@@ -1,12 +1,26 @@
 package menu
 
 import (
+	"os"
 	"testing"
 	"time"
 
 	"github.com/oneclickvirt/ecs/internal/params"
 	"github.com/oneclickvirt/ecs/utils"
 )
+
+func TestClassicMenuQuitsOnClosedInput(t *testing.T) {
+	input, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stdin
+	os.Stdin = input
+	t.Cleanup(func() { os.Stdin = original; input.Close() })
+	if choice := GetMenuChoice("en"); choice != "0" {
+		t.Fatalf("menu choice on EOF = %q", choice)
+	}
+}
 
 func findToggle(t *testing.T, toggles []testToggle, key string) testToggle {
 	t.Helper()

@@ -203,10 +203,11 @@ func RunTuiMenu(preCheck utils.NetCheckResult, config *params.Config) tuiResult 
 	}
 	langPreset := config.UserSetFlags["lang"] || config.UserSetFlags["l"]
 	m := newTuiModel(preCheck, config, langPreset, statsTotal, statsDaily, hasStats, cmpVersion, newVersion)
-	p := tea.NewProgram(m, tea.WithAltScreen())
+	// The user can select JSON on stdout inside this menu.
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(os.Stderr))
 	finalModel, err := p.Run()
 	if err != nil {
-		fmt.Printf("Error running menu: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error running menu: %v\n", err)
 		os.Exit(1)
 	}
 	return finalModel.(tuiModel).result

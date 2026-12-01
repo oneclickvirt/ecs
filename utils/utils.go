@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"fmt"
@@ -332,6 +331,15 @@ func BasicsAndSecurityCheck(language, nt3CheckType string, securityCheckStatus b
 	wgt.Add(1)
 	go func() {
 		defer wgt.Done()
+		defer func() {
+			if recover() != nil {
+				if language == "zh" {
+					systemInfo = "系统基础信息检测失败。\n"
+				} else {
+					systemInfo = "System information check failed.\n"
+				}
+			}
+		}()
 		systemInfo = system.CheckSystemInfo(language)
 	}()
 	wgt.Wait()
@@ -386,7 +394,7 @@ func CaptureOutputSilent(f func()) string {
 	return captureOutput(f, false)
 }
 
-func captureOutput(f func(), display bool) string {
+func captureOutput(f func(), display bool) (captured string) {
 	// 保存旧的 stdout 和 stderr
 	oldStdout := os.Stdout
 	oldStderr := os.Stderr
@@ -430,27 +438,23 @@ func captureOutput(f func(), display bool) string {
 		_ = writer.Flush()
 		done <- struct{}{}
 	}()
-	// 执行函数
+	// Always restore both streams, including when a provider panics. No later
+	// benchmark may inherit pipes whose readers belonged to this capture.
+	defer func() {
+		os.Stdout, os.Stderr = oldStdout, oldStderr
+		stdoutPipeW.Close()
+		stderrPipeW.Close()
+		<-done
+		<-done
+		stdoutPipeR.Close()
+		stderrPipeR.Close()
+		captured = stdoutBuf.String()
+	}()
 	f()
-	// 确保所有输出都已经刷新
-	os.Stdout.Sync()
-	os.Stderr.Sync()
-	// 等待一小段时间，确保后台goroutine的输出完成
+	stdoutPipeW.Sync()
+	stderrPipeW.Sync()
 	time.Sleep(100 * time.Millisecond)
-	// 关闭管道写入端，让管道读取端可以读取所有数据
-	stdoutPipeW.Close()
-	stderrPipeW.Close()
-	// 等待两个 goroutine 完成
-	<-done
-	<-done
-	// 恢复标准输出和标准错误输出，并关闭管道读取端
-	os.Stdout = oldStdout
-	os.Stderr = oldStderr
-	stdoutPipeR.Close()
-	stderrPipeR.Close()
-	// 返回捕获的输出字符串
-	// stderrBuf.String()
-	return stdoutBuf.String()
+	return
 }
 
 type lineSanitizingWriter struct {
@@ -568,16 +572,6 @@ func UploadTextContext(ctx context.Context, absPath string) (string, string, err
 	if err := ctx.Err(); err != nil {
 		return "", "", err
 	}
-	// Use the canonical TLS endpoint directly.  The legacy HTTP hostname now
-	// returns a redirect, which is intentionally not used for authenticated
-	// uploads because some clients/proxies will drop Authorization on redirect.
-	primaryURL := "https://paste.spiritlhl.net/api/UL/upload"
-	token := network.SecurityUploadToken
-	client := req.C().SetTimeout(6 * time.Second)
-	client.R().
-		SetRetryCount(2).
-		SetRetryBackoffInterval(1*time.Second, 5*time.Second).
-		SetRetryFixedInterval(2 * time.Second)
 	// 打开文件
 	file, err := os.Open(absPath)
 	if err != nil {
@@ -592,24 +586,38 @@ func UploadTextContext(ctx context.Context, absPath string) (string, string, err
 	if err := validatePasteUploadSize(fileInfo.Size()); err != nil {
 		return "", "", err
 	}
+	content, err := io.ReadAll(io.LimitReader(file, MaxPasteUploadBytes+1))
+	if err != nil {
+		return "", "", err
+	}
+	return UploadReportContext(ctx, absPath, content)
+}
+
+// UploadReportContext sends the bytes finalized by this run even when another
+// run subsequently saves its own report under the same filename.
+func UploadReportContext(ctx context.Context, path string, content []byte) (string, string, error) {
+	if err := validatePasteUploadSize(int64(len(content))); err != nil {
+		return "", "", err
+	}
+	// Use the canonical TLS endpoint directly.  The legacy HTTP hostname now
+	// returns a redirect, which is intentionally not used for authenticated
+	// uploads because some clients/proxies will drop Authorization on redirect.
+	primaryURL := "https://paste.spiritlhl.net/api/UL/upload"
+	token := network.SecurityUploadToken
+	client := req.C().SetTimeout(6 * time.Second)
+	client.R().
+		SetRetryCount(2).
+		SetRetryBackoffInterval(1*time.Second, 5*time.Second).
+		SetRetryFixedInterval(2 * time.Second)
 	// 上传逻辑
 	upload := func(url string) (string, string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", "", err
 		}
-		file, err := os.Open(absPath)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to re-open file for %s: %w", url, err)
-		}
-		defer file.Close()
-		content, err := io.ReadAll(file)
-		if err != nil {
-			return "", "", fmt.Errorf("failed to read file content for %s: %w", url, err)
-		}
 		resp, err := client.R().
 			SetContext(ctx).
 			SetHeader("Authorization", token).
-			SetFileBytes("file", filepath.Base(absPath), content).
+			SetFileBytes("file", filepath.Base(path), content).
 			Post(url)
 		if err != nil {
 			return "", "", fmt.Errorf("failed to make request to %s: %w", url, err)
@@ -632,6 +640,37 @@ func UploadTextContext(ctx context.Context, absPath string) (string, string, err
 	return httpURL, httpsURL, nil
 }
 
+// WriteReportFile replaces a report only after all of its new bytes have
+// been written and closed. A failed or canceled write preserves the previous report.
+func WriteReportFile(ctx context.Context, path string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Never replace a directory or a device with a regular report file.
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+		return fmt.Errorf("invalid report destination: %s", path)
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(path), ".goecs-report-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(data)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
+}
+
 // ProcessAndUpload 创建结果文件并上传文件
 func ProcessAndUpload(output string, filePath string, enableUplaod bool, language string) (string, string) {
 	// 使用 defer 来处理 panic
@@ -640,52 +679,16 @@ func ProcessAndUpload(output string, filePath string, enableUplaod bool, languag
 			fmt.Fprintf(os.Stderr, "[ERROR] Fatal error during upload: %v\n", r)
 		}
 	}()
-	// 检查文件是否存在
-	if _, err := os.Stat(filePath); err == nil {
-		// 文件存在，删除文件
-		err = os.Remove(filePath)
-		if err != nil {
-			if language == "zh" {
-				fmt.Println("无法删除文件:", err)
-			} else {
-				fmt.Println("Failed to delete file:", err)
-			}
-			return "", ""
-		}
-	}
-	// 创建文件
-	file, err := os.Create(filePath)
-	if err != nil {
-		if language == "zh" {
-			fmt.Println("无法创建文件:", err)
-		} else {
-			fmt.Println("Failed to create file:", err)
-		}
+	ansiRegex := regexp.MustCompile("\x1B\\[[0-9;]+[a-zA-Z]")
+	cleanedOutput := ansiRegex.ReplaceAllString(output, "")
+	if strings.TrimSpace(cleanedOutput) == "" {
 		return "", ""
 	}
-	defer file.Close()
-	// 匹配 ANSI 转义序列
-	ansiRegex := regexp.MustCompile("\x1B\\[[0-9;]+[a-zA-Z]")
-	// 移除 ANSI 转义序列
-	cleanedOutput := ansiRegex.ReplaceAllString(output, "")
-	// 使用 bufio.Writer 提高写入效率
-	writer := bufio.NewWriter(file)
-	_, err = writer.WriteString(cleanedOutput)
-	if err != nil {
+	if err := WriteReportFile(context.Background(), filePath, []byte(cleanedOutput)); err != nil {
 		if language == "zh" {
 			fmt.Println("无法写入文件:", err)
 		} else {
 			fmt.Println("Failed to write file:", err)
-		}
-		return "", ""
-	}
-	// 确保写入缓冲区的数据都刷新到文件中
-	err = writer.Flush()
-	if err != nil {
-		if language == "zh" {
-			fmt.Println("无法刷新文件缓冲:", err)
-		} else {
-			fmt.Println("Failed to flush file buffer:", err)
 		}
 		return "", ""
 	}
@@ -695,18 +698,7 @@ func ProcessAndUpload(output string, filePath string, enableUplaod bool, languag
 		fmt.Printf("Test results written to %s\n", filePath)
 	}
 	if enableUplaod {
-		// 获取文件的绝对路径
-		absPath, err := filepath.Abs(filePath)
-		if err != nil {
-			if language == "zh" {
-				fmt.Println("无法获取文件绝对路径:", err)
-			} else {
-				fmt.Println("Failed to get absolute file path:", err)
-			}
-			return "", ""
-		}
-		// 上传文件并生成短链接
-		http_url, https_url, err := UploadText(absPath)
+		http_url, https_url, err := UploadReportContext(context.Background(), filePath, []byte(cleanedOutput))
 		if err != nil {
 			if language == "zh" {
 				fmt.Println("上传失败，无法生成链接")

@@ -58,8 +58,7 @@ func UpstreamsCheckTextContext(ctx context.Context, language string, ipv6Only bo
 
 	results := ConcurrentResults{}
 	var wg sync.WaitGroup
-	var mu sync.Mutex
-	if IPV4 != "" && !ipv6Only {
+	if ipv4 := IPV4; ipv4 != "" && !ipv6Only {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -67,17 +66,18 @@ func UpstreamsCheckTextContext(ctx context.Context, language string, ipv6Only bo
 				_ = recover()
 			}()
 			for i := 0; i < 2; i++ {
-				result, err := bgptools.GetPoPInfo(IPV4)
-				mu.Lock()
+				result, err := bgptools.GetPoPInfo(ipv4)
 				results.bgpError = err
-				if err == nil && result.Result != "" {
+				if err == nil && result != nil && result.Result != "" {
 					results.bgpResult = result.Result
-					mu.Unlock()
 					return
 				}
-				mu.Unlock()
 				if i == 0 {
-					time.Sleep(3 * time.Second)
+					select {
+					case <-time.After(3 * time.Second):
+					case <-ctx.Done():
+						return
+					}
 				}
 			}
 		}()
@@ -95,20 +95,19 @@ func UpstreamsCheckTextContext(ctx context.Context, language string, ipv6Only bo
 		} else {
 			result = backtrace.BackTrace(executor.IPV6)
 		}
-		mu.Lock()
 		results.backtraceResult = result
-		mu.Unlock()
 	}()
 	wg.Wait()
-	mu.Lock()
-	finalResults := results
-	mu.Unlock()
-	if finalResults.bgpResult != "" {
-		builder.WriteString(finalResults.bgpResult)
+	if results.bgpResult == "" && results.backtraceResult == "" {
+		if language == "zh" {
+			return "未返回上游或回程检测结果。\n"
+		}
+		return "No upstream or return route results.\n"
 	}
-	if finalResults.backtraceResult != "" {
-		builder.WriteString(finalResults.backtraceResult)
-		if !strings.HasSuffix(finalResults.backtraceResult, "\n") {
+	builder.WriteString(results.bgpResult)
+	if results.backtraceResult != "" {
+		builder.WriteString(results.backtraceResult)
+		if !strings.HasSuffix(results.backtraceResult, "\n") {
 			builder.WriteByte('\n')
 		}
 	}

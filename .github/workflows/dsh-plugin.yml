@@ -45,6 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         dsh: [0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5]
+        include:
+          - cordis: 4.1.0
+            registry: '@deepseek-ai/dsh-tool-executor-native'
+          - dsh: 0.2.3-alpha.3
+            cordis: 4.2.0-alpha.2
+            registry: '@deepseek-ai/dsh-tool-registry-native'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,8 +63,8 @@ jobs:
       - name: Install isolated DSH services
         run: >-
           npm install --prefix "$RUNNER_TEMP/goecs-dsh-host" --ignore-scripts --no-audit --no-fund
-          @deepseek-ai/cordis@4.1.0
+          @deepseek-ai/cordis@${{ matrix.cordis }}
           @deepseek-ai/dsh-tools@${{ matrix.dsh }}
           @deepseek-ai/dsh-system-prompt@${{ matrix.dsh }}
-          @deepseek-ai/dsh-tool-executor-native@${{ matrix.dsh }}
-      - run: node scripts/check_dsh_host.mjs "$RUNNER_TEMP/goecs-dsh-host"
+          ${{ matrix.registry }}@${{ matrix.dsh }}
+      - run: node scripts/check_dsh_host.mjs "$RUNNER_TEMP/goecs-dsh-host" "${{ matrix.registry }}"

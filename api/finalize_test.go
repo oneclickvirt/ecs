@@ -20,10 +20,13 @@ func TestFinalizeRunResultWritesPrivateFilesAndUploadsAllowedRun(t *testing.T) {
 		Output: "\x1b[31mresult\x1b[0m\n", JSON: []byte(`{"schema_version":"goecs.report/v1"}`),
 		Report: &StructuredReport{Status: ReportStatusOK},
 	}
-	originalUpload := uploadTextContext
-	t.Cleanup(func() { uploadTextContext = originalUpload })
+	originalUpload := uploadReportContext
+	t.Cleanup(func() { uploadReportContext = originalUpload })
 	uploadCalls := 0
-	uploadTextContext = func(ctx context.Context, path string) (string, string, error) {
+	uploadReportContext = func(ctx context.Context, path string, data []byte) (string, string, error) {
+		if string(data) != "result\n" {
+			t.Fatalf("wrong upload bytes: %q", data)
+		}
 		uploadCalls++
 		if ctx.Err() != nil || path != textPath {
 			t.Fatalf("unexpected upload input: path=%q err=%v", path, ctx.Err())
@@ -62,9 +65,9 @@ func TestFinalizeRunResultNeverUploadsPrivateOrCanceledRun(t *testing.T) {
 			config.FilePath = filepath.Join(t.TempDir(), "result.txt")
 			config.EnableUpload = true
 			config.PrivacyMode = test.privacy
-			originalUpload := uploadTextContext
-			t.Cleanup(func() { uploadTextContext = originalUpload })
-			uploadTextContext = func(context.Context, string) (string, string, error) {
+			originalUpload := uploadReportContext
+			t.Cleanup(func() { uploadReportContext = originalUpload })
+			uploadReportContext = func(context.Context, string, []byte) (string, string, error) {
 				t.Fatal("upload must not be called")
 				return "", "", nil
 			}

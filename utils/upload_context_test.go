@@ -3,6 +3,8 @@ package utils
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -36,5 +38,29 @@ func TestUploadTextContextHonorsCancellationBeforeFileAccess(t *testing.T) {
 	_, _, err := UploadTextContext(ctx, "/path/that/must/not/be/read")
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("unexpected upload error: %v", err)
+	}
+}
+
+func TestProcessAndUploadPreservesLastReportAndOutputDirectory(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "goecs.txt")
+	ProcessAndUpload("\x1b[32mcomplete\x1b[0m\n", path, false, "en")
+	ProcessAndUpload("  \n", path, false, "en")
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != "complete\n" {
+		t.Fatalf("saved report = %q, %v", got, err)
+	}
+	outputDir := filepath.Join(dir, "directory")
+	if err := os.Mkdir(outputDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	ProcessAndUpload("next report", outputDir, false, "en")
+	info, err := os.Stat(outputDir)
+	if err != nil || !info.IsDir() {
+		t.Fatalf("lost output directory: %v", err)
+	}
+	left, err := filepath.Glob(filepath.Join(dir, ".goecs-report-*"))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("leftover reports %v: %v", left, err)
 	}
 }

@@ -171,6 +171,13 @@ func runConfiguredTelegram(ctx context.Context, ipv6Only bool) string {
 	return runLegacyTelegram()
 }
 
+func ipInfoTitle(language string) string {
+	if language == "zh" {
+		return "IP信息"
+	}
+	return "IP-Information"
+}
+
 // RunIpInfoCheck performs IP info check
 func RunIpInfoCheck(ctx context.Context, config *params.Config, output, tempOutput string, outputMutex *sync.Mutex) string {
 	if ctx.Err() != nil {
@@ -182,11 +189,7 @@ func RunIpInfoCheck(ctx context.Context, config *params.Config, output, tempOutp
 		var ipinfo string
 		tests.IPV4, tests.IPV6, ipinfo = utils.OnlyBasicsIpInfo(config.Language)
 		if ipinfo != "" {
-			if config.Language == "zh" {
-				utils.PrintCenteredTitle("IP信息", config.Width)
-			} else {
-				utils.PrintCenteredTitle("IP-Information", config.Width)
-			}
+			utils.PrintCenteredTitle(ipInfoTitle(config.Language), config.Width)
 			fmt.Printf("%s", ipinfo)
 		}
 	}, tempOutput, output)
@@ -269,13 +272,7 @@ func bufferedBasicSection(ctx context.Context, preCheck utils.NetCheckResult, co
 	}
 
 	var output strings.Builder
-	if config.Language == "zh" {
-		output.WriteString(centeredTitleText("VPS融合怪测试", config.Width))
-		output.WriteString(reserveLeadingCell(fmt.Sprintf("版本：%s\n测评频道: https://t.me/+UHVoo2U4VyA5NTQ1\nGo项目地址：https://github.com/oneclickvirt/ecs\nShell项目地址：https://github.com/spiritLHLS/ecs\n", config.EcsVersion)))
-	} else {
-		output.WriteString(centeredTitleText("VPS Fusion Monster Test", config.Width))
-		output.WriteString(reserveLeadingCell(fmt.Sprintf("Version: %s\nReview Channel: https://t.me/+UHVoo2U4VyA5NTQ1\nGo Project: https://github.com/oneclickvirt/ecs\nShell Project: https://github.com/spiritLHLS/ecs\n", config.EcsVersion)))
-	}
+	output.WriteString(basicReportHeader(config))
 	if config.BasicStatus {
 		title := "System-Basic-Information"
 		if config.Language == "zh" {
@@ -294,6 +291,18 @@ func bufferedBasicSection(ctx context.Context, preCheck utils.NetCheckResult, co
 			}
 		}
 		output.WriteString(reserveLeadingCell(brief.String()))
+	}
+	return output.String()
+}
+
+func basicReportHeader(config *params.Config) string {
+	var output strings.Builder
+	if config.Language == "zh" {
+		output.WriteString(centeredTitleText("VPS融合怪测试", config.Width))
+		output.WriteString(reserveLeadingCell(fmt.Sprintf("版本：%s\n测评频道: https://t.me/+UHVoo2U4VyA5NTQ1\nGo项目地址：https://github.com/oneclickvirt/ecs\nShell项目地址：https://github.com/spiritLHLS/ecs\n", config.EcsVersion)))
+	} else {
+		output.WriteString(centeredTitleText("VPS Fusion Monster Test", config.Width))
+		output.WriteString(reserveLeadingCell(fmt.Sprintf("Version: %s\nReview Channel: https://t.me/+UHVoo2U4VyA5NTQ1\nGo Project: https://github.com/oneclickvirt/ecs\nShell Project: https://github.com/spiritLHLS/ecs\n", config.EcsVersion)))
 	}
 	return output.String()
 }
@@ -877,22 +886,9 @@ func captureEnglishSpeedTests(ctx context.Context, config *params.Config, networ
 func AppendTimeInfo(config *params.Config, output, tempOutput string, startTime time.Time, outputMutex *sync.Mutex) string {
 	outputMutex.Lock()
 	defer outputMutex.Unlock()
-	endTime := time.Now()
-	duration := endTime.Sub(startTime)
-	minutes := int(duration.Minutes())
-	seconds := int(duration.Seconds()) % 60
-	currentTime := time.Now().Format("Mon Jan 2 15:04:05 MST 2006")
-	return utils.PrintAndCapture(func() {
-		utils.PrintCenteredTitle("", config.Width)
-		if config.Language == "zh" {
-			fmt.Printf("花费          : %d 分 %d 秒\n", minutes, seconds)
-			fmt.Printf("时间          : %s\n", currentTime)
-		} else {
-			fmt.Printf("Cost    Time          : %d min %d sec\n", minutes, seconds)
-			fmt.Printf("Current Time          : %s\n", currentTime)
-		}
-		utils.PrintCenteredTitle("", config.Width)
-	}, tempOutput, output)
+	footer := TimeFooter(config, startTime)
+	fmt.Print(footer)
+	return output + footer
 }
 
 // AppendAnalysisSummary appends a concise bilingual summary for easier interpretation.
@@ -909,149 +905,49 @@ func AppendAnalysisSummary(config *params.Config, output, tempOutput string, out
 	}, tempOutput, output)
 }
 
-// printTimeInfo prints elapsed-time / current-time to stdout directly (no mutex).
-func printTimeInfo(config *params.Config, minutes, seconds int, currentTime string) {
-	utils.PrintCenteredTitle("", config.Width)
+// TimeFooter formats the same footer for a completed or interrupted report
+// without redirecting a provider's process-wide output streams.
+func TimeFooter(config *params.Config, start time.Time) string {
+	end := time.Now()
+	elapsed := int(end.Sub(start).Seconds())
+	stamp := end.Format("Mon Jan 2 15:04:05 MST 2006")
+	line := strings.Repeat("-", max(config.Width, 0)) + "\n"
+	format := " Cost    Time          : %d min %d sec\n Current Time          : %s\n"
 	if config.Language == "zh" {
-		fmt.Printf("花费          : %d 分 %d 秒\n", minutes, seconds)
-		fmt.Printf("时间          : %s\n", currentTime)
-	} else {
-		fmt.Printf("Cost    Time          : %d min %d sec\n", minutes, seconds)
-		fmt.Printf("Current Time          : %s\n", currentTime)
+		format = " 花费          : %d 分 %d 秒\n 时间          : %s\n"
 	}
-	utils.PrintCenteredTitle("", config.Width)
+	return line + fmt.Sprintf(format, elapsed/60, elapsed%60, stamp) + line
 }
 
-// HandleSignalInterrupt handles interrupt signals
-//
-// First Ctrl+C  → cancel the context (no new tests start) and wait for the
-// currently-running test to finish, then upload & exit gracefully. Once the
-// soft deadline has fired, the next signal is treated as a hard stop.
-//
-// Second Ctrl+C (or if cleanup cannot make progress) → kill the process group
-// so that any child subprocess (stream, fio, dd, sysbench, geekbench …) is
-// also terminated immediately, then os.Exit(1).
-func HandleSignalInterrupt(ctx context.Context, cancel context.CancelFunc, sig chan os.Signal, config *params.Config, startTime *time.Time, output *string, tempOutput string, uploadDone chan bool, outputMutex *sync.Mutex) {
+// HandleSignalInterrupt gives the coordinator time to finish normally, then
+// saves its last completed chapters if a synchronous provider is still busy.
+func HandleSignalInterrupt(ctx context.Context, cancel context.CancelFunc, sig <-chan os.Signal, finished <-chan struct{}, savePartial func()) {
 	select {
+	case <-finished:
+		return
 	case <-sig:
-		if ctx.Err() != nil {
-			forceExit(1)
-			return
-		}
-
-		// ── First Ctrl+C ────────────────────────────────────────────────────────
-		// Cancel context so that tests that have not yet started are skipped.
-		cancel()
-
-		// Arm a goroutine that watches for a second Ctrl+C or a 30-second
-		// timeout, whichever comes first, and then force-terminates everything.
-		go func() {
-			select {
-			case <-sig:
-				// Second Ctrl+C → hard kill
-				forceExit(1)
-			case <-time.After(30 * time.Second):
-				// Cleanup stuck for 30 s → hard kill
-				forceExit(1)
-			}
-		}()
-
-		if config.Finish {
-			runExitCleanup()
-			os.Exit(0)
-		}
-		// ── Snapshot timing information ──────────────────────────────────────────
-		endTime := time.Now()
-		duration := endTime.Sub(*startTime)
-		minutes := int(duration.Minutes())
-		seconds := int(duration.Seconds()) % 60
-		currentTime := time.Now().Format("Mon Jan 2 15:04:05 MST 2006")
-
-		// ── Acquire outputMutex without blocking forever ─────────────────────────
-		// The currently running test (memory/disk/cpu…) may hold the lock for a
-		// long time. We try to get it in a background goroutine and give it up to
-		// 10 seconds. If we timeout we still print the time info directly to the
-		// terminal and exit – the output won't be captured for upload but the
-		// important thing is that the user sees the summary and the program exits.
-		lockCh := make(chan struct{}, 1)
-		go func() {
-			outputMutex.Lock()
-			select {
-			case lockCh <- struct{}{}:
-			default:
-				// Timed out while we were waiting; release immediately.
-				outputMutex.Unlock()
-			}
-		}()
-
-		var finalOutput string
+	}
+	if ctx.Err() != nil {
+		forceExit(1)
+		return
+	}
+	cancel()
+	go func() {
 		select {
-		case <-lockCh:
-			// Got the lock – capture time info so it goes into the upload too.
-			timeInfo := utils.PrintAndCapture(func() {
-				printTimeInfo(config, minutes, seconds, currentTime)
-			}, "", "")
-			*output += timeInfo
-			finalOutput = sanitizeRunnerOutput(*output)
-			*output = finalOutput
-			outputMutex.Unlock()
-
-		case <-time.After(10 * time.Second):
-			// A plain os.Exit could orphan a benchmark that still holds the SSH
-			// stdout pipe open, so an exhausted cleanup window is a hard stop.
-			fmt.Println()
-			printTimeInfo(config, minutes, seconds, currentTime)
-			forceExit(1)
+		case <-finished:
 			return
+		case <-sig:
+		case <-time.After(30 * time.Second):
 		}
-		// ── Upload and exit ──────────────────────────────────────────────────────
-		if config.EnableUpload {
-			uploadCtx, uploadCancel := context.WithTimeout(context.Background(), 20*time.Second)
-			defer uploadCancel()
-			resultChan := make(chan struct {
-				httpURL  string
-				httpsURL string
-			}, 1)
-			go func() {
-				httpURL, httpsURL := utils.ProcessAndUpload(finalOutput, config.FilePath, config.EnableUpload, config.Language)
-				select {
-				case resultChan <- struct {
-					httpURL  string
-					httpsURL string
-				}{httpURL, httpsURL}:
-				case <-uploadCtx.Done():
-				}
-			}()
-			select {
-			case result := <-resultChan:
-				uploadCancel()
-				if result.httpsURL != "" {
-					if config.Language == "en" {
-						fmt.Printf("Upload successfully!\nShare URL: %s\n", result.httpsURL)
-					} else {
-						fmt.Printf("上传成功!\n分享链接: %s\n", result.httpsURL)
-					}
-				}
-				time.Sleep(100 * time.Millisecond)
-			case <-uploadCtx.Done():
-				if config.Language == "en" {
-					fmt.Println("Upload timeout, program exit")
-				} else {
-					fmt.Println("上传超时，程序退出")
-				}
-			}
-		}
-		if (runtime.GOOS == "windows" || runtime.GOOS == "darwin") && !utils.IsNonInteractive() {
-			fmt.Println("Press Enter to exit...")
-			fmt.Scanln()
-		}
+		forceExit(1)
+	}()
+	select {
+	case <-finished:
+		return
+	case <-time.After(time.Second):
+		savePartial()
 		runExitCleanup()
 		os.Exit(0)
-	case <-ctx.Done():
-		// Keep signal delivery armed after the soft deadline. Returning while
-		// signal.Notify is active would swallow a later timeout SIGTERM.
-		<-sig
-		forceExit(1)
 	}
 }
 

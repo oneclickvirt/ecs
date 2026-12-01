@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -88,7 +90,7 @@ func legacyDeadlineWindows(maxDuration time.Duration) (time.Duration, time.Durat
 	return softDeadline, maxDuration
 }
 
-func runStructuredCLI(preCheck utils.NetCheckResult, config *params.Config) {
+func runStructuredCLI(preCheck utils.NetCheckResult, config *params.Config, jsonOutput io.Writer) {
 	if config == nil {
 		return
 	}
@@ -162,7 +164,7 @@ func runStructuredCLI(preCheck utils.NetCheckResult, config *params.Config) {
 		fmt.Printf("Share URL: %s\n", finalized.HTTPSURL)
 	}
 	if config.JSONPath == "-" {
-		fmt.Println(string(result.JSON))
+		fmt.Fprintln(jsonOutput, string(result.JSON))
 	}
 }
 
@@ -218,6 +220,12 @@ func main() {
 	if configs.HandleHelpAndVersion("goecs") {
 		return
 	}
+	// Keep stdout exclusively for the final JSON document. Legacy providers,
+	// prompts and progress still write to the terminal through stderr.
+	jsonOutput := os.Stdout
+	if configs.JSONPath == "-" {
+		os.Stdout = os.Stderr
+	}
 	initLogger()
 	runner.SetExitCleanup(sanitizeECSLog)
 	defer runner.SetExitCleanup(nil)
@@ -235,6 +243,11 @@ func main() {
 	if configs.MenuMode {
 		configuredDNSMode := configs.DNSMode
 		menu.HandleMenuMode(preCheck, configs)
+		if configs.JSONPath == "-" {
+			os.Stdout = os.Stderr
+		} else {
+			os.Stdout = jsonOutput
+		}
 		if configs.DNSMode != configuredDNSMode {
 			utils.ConfigureDNS(context.Background(), configs.DNSMode, &preCheck)
 			if status := utils.DNSStatusText(preCheck, configs.Language); status != "" {
@@ -269,7 +282,7 @@ func main() {
 	// replace the legacy streaming sections merely because structured adapters
 	// are compiled into this build.
 	if shouldRunStructuredCLI(configs) {
-		runStructuredCLI(preCheck, configs)
+		runStructuredCLI(preCheck, configs, jsonOutput)
 		configs.Finish = true
 		if shouldWaitForExitInput() && configs.JSONPath != "-" {
 			fmt.Println("Press Enter to exit...")
@@ -285,7 +298,8 @@ func main() {
 		infoMutex                                             sync.Mutex // 保护并发字符串写入
 	)
 	startTime := time.Now()
-	uploadDone := make(chan bool, 1)
+	finished := make(chan struct{})
+	var finalize sync.Once
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 	defer signal.Stop(sig)
@@ -300,7 +314,29 @@ func main() {
 		defer softDeadlineTimer.Stop()
 		defer hardDeadlineTimer.Stop()
 	}
-	go runner.HandleSignalInterrupt(ctx, cancel, sig, configs, &startTime, &output, tempOutput, uploadDone, &outputMutex)
+	// Normal completion and Ctrl+C share one writer/uploader. A slow provider
+	// never holds the snapshot lock while the signal handler saves prior chapters.
+	save := func(text string) {
+		if ctx.Err() != nil {
+			runner.StopBenchmarkChildren()
+		}
+		if text != "" {
+			runner.HandleUploadResults(configs, text)
+		}
+		close(finished)
+	}
+	go runner.HandleSignalInterrupt(ctx, cancel, sig, finished, func() {
+		finalize.Do(func() {
+			outputMutex.Lock()
+			partial := output
+			outputMutex.Unlock()
+			if partial != "" && !strings.HasSuffix(partial, strings.Repeat("-", configs.Width)+"\n") {
+				footer := runner.TimeFooter(configs, startTime)
+				partial += footer
+			}
+			save(partial)
+		})
+	})
 	switch configs.Language {
 	case "zh":
 		runner.RunChineseTests(ctx, preCheck, configs, &wg1, &wg2, &wg3, &basicInfo, &securityInfo, &emailInfo, &mediaInfo, &ptInfo, &output, tempOutput, startTime, &outputMutex, &infoMutex)
@@ -309,19 +345,17 @@ func main() {
 	default:
 		fmt.Println("Unsupported language")
 	}
-	if ctx.Err() == nil && configs.AnalyzeResult {
-		output = runner.AppendAnalysisSummary(configs, output, tempOutput, &outputMutex)
-	}
-	output = ecsapi.SanitizeOutput(output)
-	// HandleUploadResults always writes the local result file. Keep that
-	// behavior after a deadline/cancellation; EnableUpload alone controls the
-	// optional remote share.
-	if preCheck.Connected || output != "" {
-		runner.HandleUploadResults(configs, output)
-	}
+	finalize.Do(func() {
+		text := output
+		if ctx.Err() == nil && configs.AnalyzeResult {
+			text = runner.AppendAnalysisSummary(configs, text, tempOutput, &outputMutex)
+		}
+		save(text)
+	})
+	signal.Stop(sig)
 	sanitizeECSLog()
 	configs.Finish = true
-	if shouldWaitForExitInput() {
+	if ctx.Err() == nil && shouldWaitForExitInput() {
 		fmt.Println("Press Enter to exit...")
 		fmt.Scanln()
 	}

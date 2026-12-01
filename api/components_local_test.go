@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	unlockexecutor "github.com/oneclickvirt/UnlockTests/executor"
@@ -1737,5 +1738,20 @@ func TestStructuredPostLegacyCollectionSkipsHardware(t *testing.T) {
 	})
 	if len(reports) != 0 {
 		t.Fatalf("post-legacy hardware should be omitted, got %#v", reports)
+	}
+}
+
+func TestPublicIPMustUseTheCompleteResponse(t *testing.T) {
+	for _, tc := range []struct{ input, family, want string }{
+		{"192.0.2.123\n", "ipv4", "192.0.2.123"},
+		{"2001:db8::100", "ipv6", "2001:db8::100"},
+		{"2001:db8::10", "ipv4", ""},
+		{"192.0.2.1 garbage", "ipv4", ""},
+		{"192.0.2.1" + strings.Repeat(" ", 128), "ipv4", ""},
+	} {
+		got := readPublicIP(iotest.OneByteReader(strings.NewReader(tc.input)), tc.family)
+		if got != tc.want {
+			t.Errorf("readPublicIP(%q, %q) = %q", tc.input, tc.family, got)
+		}
 	}
 }
