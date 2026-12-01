@@ -261,6 +261,11 @@ func validatedStructuredConfig(config *Config) *Config {
 }
 
 func collectStructuredExtras(ctx context.Context, preCheck utils.NetCheckResult, config *Config) structuredExtras {
+	if preCheck.IPv6Only() {
+		copyConfig := *config
+		copyConfig.Nt3CheckType = CheckTypeIPv6
+		config = &copyConfig
+	}
 	speedNetwork := speedNetworkForPreCheck(preCheck)
 	inputs, dataFiles, primary, loadErr := loadComponentDataWithSpeedNetwork(ctx, config.DataOffline, speedNetwork)
 	extras := structuredExtras{data: primary, dataFiles: dataFiles, err: loadErr}

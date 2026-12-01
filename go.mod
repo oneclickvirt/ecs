@@ -9,16 +9,16 @@ require (
 	github.com/imroc/req/v3 v3.61.0
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/nxtrace/NTrace-core v1.7.6
-	github.com/oneclickvirt/UnlockTests v0.0.55
+	github.com/oneclickvirt/UnlockTests v0.0.56
 	github.com/oneclickvirt/backtrace v0.0.21
-	github.com/oneclickvirt/basics v0.0.39
+	github.com/oneclickvirt/basics v0.0.40
 	github.com/oneclickvirt/cputest v0.0.18
 	github.com/oneclickvirt/defaultset v0.0.2-20261019011310
 	github.com/oneclickvirt/disktest v0.0.25
 	github.com/oneclickvirt/gostun v0.0.10
 	github.com/oneclickvirt/memorytest v0.0.14
-	github.com/oneclickvirt/nt3 v0.0.27
-	github.com/oneclickvirt/pingtest v0.0.28
+	github.com/oneclickvirt/nt3 v0.0.28
+	github.com/oneclickvirt/pingtest v0.0.29
 	github.com/oneclickvirt/portchecker v0.0.7
 	github.com/oneclickvirt/privatespeedtest v0.0.25
 	github.com/oneclickvirt/security v0.0.22

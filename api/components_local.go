@@ -27,6 +27,7 @@ import (
 	"github.com/oneclickvirt/cputest/cpu"
 	cputestmodel "github.com/oneclickvirt/cputest/model"
 	"github.com/oneclickvirt/disktest/disk"
+	"github.com/oneclickvirt/ecs/internal/tests"
 	gostunmodel "github.com/oneclickvirt/gostun/model"
 	"github.com/oneclickvirt/gostun/stuncheck"
 	"github.com/oneclickvirt/memorytest/memory"
@@ -386,7 +387,7 @@ func collectPublishedComponentReportsWithTCP(ctx context.Context, config *Config
 	if config.PingTestStatus && inputs.Network && (len(inputs.ProvinceRoutes) > 0 || config.Language == "en" || config.PingScope == "international") {
 		plan.concurrent = append(plan.concurrent, structuredComponentTask{section: "ping", run: func(taskCtx context.Context) structuredTaskResult {
 			started := time.Now()
-			targets := structuredPingTargets(config, inputs.ProvinceRoutes)
+			targets := structuredPingTargets(config, inputs.ProvinceRoutes, inputs.SpeedNetwork == speedmodel.NetworkIPv6)
 			probes := pingprobe.RunICMPProbes(taskCtx, targets, pingprobe.ICMPProbeConfig{Count: 3, Timeout: 5 * time.Second, Concurrency: 8})
 			sortICMPResults(probes, config.PingSortOrder)
 			report := componentPayload("ping.icmp", "goecs.ping/icmp-v1", pingComponentStatus(taskCtx, probes), started, probes, nil)
@@ -397,7 +398,11 @@ func collectPublishedComponentReportsWithTCP(ctx context.Context, config *Config
 	if config.TgdcTestStatus && inputs.Network {
 		plan.concurrent = append(plan.concurrent, structuredComponentTask{section: "tgdc", run: func(taskCtx context.Context) structuredTaskResult {
 			started := time.Now()
-			probes := pingprobe.RunTelegramICMPProbes(taskCtx, pingprobe.ICMPProbeConfig{Count: 3, Timeout: 5 * time.Second, Concurrency: 5})
+			targets := pingprobe.TelegramICMPTargets()
+			if inputs.SpeedNetwork == speedmodel.NetworkIPv6 {
+				targets = pingprobe.IPv6TelegramICMPTargets()
+			}
+			probes := pingprobe.RunICMPProbes(taskCtx, targets, pingprobe.ICMPProbeConfig{Count: 3, Timeout: 5 * time.Second, Concurrency: 5})
 			report := componentPayload("ping.telegram", "goecs.ping/telegram-v1", pingComponentStatus(taskCtx, probes), started, probes, nil)
 			report.Reason = pingComponentReason(probes, report.Status)
 			return structuredTaskResult{components: []ComponentReport{report}}
@@ -429,7 +434,7 @@ func collectPublishedComponentReportsWithTCP(ctx context.Context, config *Config
 	if config.BacktraceStatus && inputs.Network {
 		plan.concurrent = append(plan.concurrent, structuredComponentTask{section: "backtrace", run: func(taskCtx context.Context) structuredTaskResult {
 			started := time.Now()
-			report := withComponentDuration(collectBacktraceComponentWithRegistry(taskCtx, inputs.PublicIPv4, inputs.PublicIPv6, inputs.BGPASNMap), started)
+			report := withComponentDuration(collectBacktraceComponentWithRegistry(taskCtx, inputs.PublicIPv4, inputs.PublicIPv6, inputs.BGPASNMap, inputs.SpeedNetwork == speedmodel.NetworkIPv6), started)
 			return structuredTaskResult{components: []ComponentReport{report}}
 		}})
 	}
@@ -443,12 +448,16 @@ func collectPublishedComponentReportsWithTCP(ctx context.Context, config *Config
 	if inputs.Network {
 		plan.concurrent = append(plan.concurrent, structuredComponentTask{section: "nat", run: func(taskCtx context.Context) structuredTaskResult {
 			started := time.Now()
-			servers := gostunmodel.GetDefaultServers(gostunmodel.IPVersion)
+			version := gostunmodel.IPVersion
+			if inputs.SpeedNetwork == speedmodel.NetworkIPv6 {
+				version = "ipv6"
+			}
+			servers := gostunmodel.GetDefaultServers(version)
 			if !config.DeepMode && len(servers) > 1 {
 				servers = servers[:1]
 			}
 			report := collectSTUNComponent(taskCtx, stuncheck.ProbeConfig{
-				Servers: servers, IPVersion: gostunmodel.IPVersion,
+				Servers: servers, IPVersion: version,
 				Timeout: 3 * time.Second, MaxConcurrent: 1,
 			}, stuncheck.ProbeNAT)
 			report = withComponentDuration(report, started)
@@ -484,11 +493,14 @@ func collectPublishedComponentReportsWithTCP(ctx context.Context, config *Config
 	return runStructuredCollectionPlan(ctx, plan)
 }
 
-func structuredPingTargets(config *Config, routes []nt3model.ProvinceRoute) []pingprobe.ICMPTarget {
+func structuredPingTargets(config *Config, routes []nt3model.ProvinceRoute, ipv6Only bool) []pingprobe.ICMPTarget {
 	if config == nil {
 		config = NewDefaultConfig()
 	}
 	if config.Language == "en" || config.PingScope == "international" {
+		if ipv6Only {
+			return pingprobe.IPv6InternationalICMPTargets()
+		}
 		return pingprobe.InternationalICMPTargets()
 	}
 	return representativeICMPTargets(nt3model.BuildProvinceLatencyTargets(routes, config.Nt3CheckType), config.DeepMode)
@@ -1197,14 +1209,21 @@ func collectBacktraceComponentWithData(ctx context.Context, ipv4, ipv6 string, a
 	return collectBacktraceComponentWithRunnerAndData(ctx, ipv4, ipv6, asnData, bgptools.QueryIPBGPReport)
 }
 
-func collectBacktraceComponentWithRegistry(ctx context.Context, ipv4, ipv6 string, entries []bgptools.ASNMetadata) ComponentReport {
+func collectBacktraceComponentWithRegistry(ctx context.Context, ipv4, ipv6 string, entries []bgptools.ASNMetadata, ipv6Only bool) ComponentReport {
 	registry := make(map[string]string, len(entries))
 	for _, entry := range entries {
 		if entry.ASN != 0 && strings.TrimSpace(entry.Name) != "" {
 			registry[strconv.FormatUint(uint64(entry.ASN), 10)] = strings.TrimSpace(entry.Name)
 		}
 	}
-	return collectBacktraceComponentWithRegistryAndRoute(ctx, ipv4, ipv6, registry, bgptools.QueryIPBGPReport, nil, backtraceroute.RunRouteReport)
+	runRoutes := backtraceroute.RunRouteReport
+	if ipv6Only {
+		runRoutes = func(ctx context.Context, config backtraceroute.RouteReportConfig) backtraceroute.RouteReport {
+			config.Targets = tests.IPv6BacktraceTargets()
+			return backtraceroute.RunRouteReport(ctx, config)
+		}
+	}
+	return collectBacktraceComponentWithRegistryAndRoute(ctx, ipv4, ipv6, registry, bgptools.QueryIPBGPReport, nil, runRoutes)
 }
 
 type asnMetadata struct {

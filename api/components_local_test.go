@@ -1607,15 +1607,21 @@ func TestStructuredPingTargetsAndOrdering(t *testing.T) {
 	cfg := NewDefaultConfig()
 	cfg.Language = "zh"
 	cfg.PingScope = "auto"
-	chinaTargets := structuredPingTargets(cfg, routes)
+	chinaTargets := structuredPingTargets(cfg, routes, false)
 	if len(chinaTargets) != 1 || chinaTargets[0].Host != "192.0.2.10" {
 		t.Fatalf("Chinese automatic targets did not use province registry: %+v", chinaTargets)
 	}
 	cfg.Language = "en"
 	cfg.PingScope = "china"
-	internationalTargets := structuredPingTargets(cfg, routes)
+	internationalTargets := structuredPingTargets(cfg, routes, false)
 	if len(internationalTargets) == 0 || internationalTargets[0].Host == "192.0.2.10" {
 		t.Fatalf("English targets did not force international scope: %+v", internationalTargets)
+	}
+
+	for _, target := range structuredPingTargets(cfg, routes, true) {
+		if target.IPVersion != "ipv6" || net.ParseIP(target.Host).To4() != nil {
+			t.Fatalf("IPv6-only international targets contain IPv4: %+v", target)
+		}
 	}
 
 	results := []pingprobe.ICMPResult{

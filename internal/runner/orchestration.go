@@ -43,8 +43,8 @@ var (
 	runLegacyMedia        = tests.MediaTest
 	runLegacySecurity     = utils.SecurityInfoCheck
 	runLegacyEmail        = tests.EmailCheckContext
-	runLegacyUpstream     = tests.UpstreamsCheckText
-	runLegacyRoute        = tests.NextTrace3CheckText
+	runLegacyUpstream     = tests.UpstreamsCheckTextContext
+	runLegacyRoute        = tests.NextTrace3CheckTextContext
 	runLegacyTelegram     = pt.TelegramDCTest
 	runLegacyWebsite      = pt.WebsiteTest
 	runLoadedTCPRegistry  = pt.RunLoadedTCPRegistry
@@ -62,6 +62,10 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 		return
 	}
 	network := preCheck.Connected && preCheck.StackType != "" && preCheck.StackType != "None"
+	ipv6Only := preCheck.IPv6Only()
+	if ipv6Only {
+		config.Nt3CheckType = "ipv6"
+	}
 	speedNetwork := speedNetworkForStack(preCheck.StackType)
 	var speedPreloads *tests.PrivateSpeedPreloads
 	var globalSpeedPreload *tests.GlobalSpeedPreload
@@ -141,12 +145,12 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 		if config.Language == "zh" && runtime.GOOS != "windows" {
 			if config.BacktraceStatus && !config.OnlyChinaTest {
 				plan.independent = append(plan.independent, bufferedTask{name: "backtrace", run: func(taskCtx context.Context) string {
-					return bufferedUpstreamSection(taskCtx, config)
+					return bufferedUpstreamSection(taskCtx, config, ipv6Only)
 				}})
 			}
 			if config.Nt3Status && !config.OnlyChinaTest {
 				plan.independent = append(plan.independent, bufferedTask{name: "routes", run: func(taskCtx context.Context) string {
-					return bufferedRouteSection(taskCtx, config)
+					return bufferedRouteSection(taskCtx, config, ipv6Only)
 				}})
 			}
 		}
@@ -156,14 +160,14 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 			includeTitle := pingTitlePending
 			pingTitlePending = false
 			plan.independent = append(plan.independent, bufferedTask{name: "ping", run: func(taskCtx context.Context) string {
-				return bufferedConfiguredPing(taskCtx, config, ptInfo, infoMutex, includeTitle)
+				return bufferedConfiguredPing(taskCtx, config, ptInfo, infoMutex, includeTitle, ipv6Only)
 			}})
 		}
 		if allowPing && config.TgdcTestStatus {
 			includeTitle := pingTitlePending
 			pingTitlePending = false
 			plan.independent = append(plan.independent, bufferedTask{name: "tgdc", run: func(taskCtx context.Context) string {
-				return bufferedTelegramSection(taskCtx, config, includeTitle)
+				return bufferedTelegramSection(taskCtx, config, includeTitle, ipv6Only)
 			}})
 		}
 		if allowPing && config.WebTestStatus {
@@ -494,25 +498,25 @@ func bufferedEmailSection(ctx context.Context, config *params.Config, emailInfo 
 	return legacySectionText(title, config.Width, result)
 }
 
-func bufferedUpstreamSection(ctx context.Context, config *params.Config) string {
+func bufferedUpstreamSection(ctx context.Context, config *params.Config, ipv6Only bool) string {
 	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
 		return ""
 	}
-	return legacySectionText("上游及回程线路检测", config.Width, runLegacyUpstream(config.Language))
+	return legacySectionText("上游及回程线路检测", config.Width, runLegacyUpstream(ctx, config.Language, ipv6Only))
 }
 
-func bufferedRouteSection(ctx context.Context, config *params.Config) string {
+func bufferedRouteSection(ctx context.Context, config *params.Config, ipv6Only bool) string {
 	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
 		return ""
 	}
-	return legacySectionText("三网回程路由检测", config.Width, runLegacyRoute(config.Language, config.Nt3Location, config.Nt3CheckType))
+	return legacySectionText("三网回程路由检测", config.Width, runLegacyRoute(ctx, config.Language, config.Nt3Location, config.Nt3CheckType, ipv6Only))
 }
 
-func bufferedConfiguredPing(ctx context.Context, config *params.Config, ptInfo *string, infoMutex *sync.Mutex, includeTitle bool) string {
+func bufferedConfiguredPing(ctx context.Context, config *params.Config, ptInfo *string, infoMutex *sync.Mutex, includeTitle, ipv6Only bool) string {
 	if config == nil || ctx.Err() != nil {
 		return ""
 	}
-	result := runConfiguredPing(config)
+	result := runConfiguredPing(ctx, config, ipv6Only)
 	setBufferedInfo(ptInfo, result, infoMutex)
 	if strings.TrimSpace(result) == "" && !includeTitle {
 		return ""
@@ -520,11 +524,11 @@ func bufferedConfiguredPing(ctx context.Context, config *params.Config, ptInfo *
 	return bufferedPingPart(config, result, includeTitle)
 }
 
-func bufferedTelegramSection(ctx context.Context, config *params.Config, includeTitle bool) string {
+func bufferedTelegramSection(ctx context.Context, config *params.Config, includeTitle, ipv6Only bool) string {
 	if config == nil || ctx.Err() != nil {
 		return ""
 	}
-	return bufferedPingPart(config, runLegacyTelegram(), includeTitle)
+	return bufferedPingPart(config, runConfiguredTelegram(ctx, ipv6Only), includeTitle)
 }
 
 func bufferedWebsiteSection(ctx context.Context, config *params.Config, includeTitle bool) string {

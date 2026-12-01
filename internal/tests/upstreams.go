@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -9,7 +10,9 @@ import (
 	"github.com/oneclickvirt/UnlockTests/executor"
 	bgptools "github.com/oneclickvirt/backtrace/bgptools"
 	backtrace "github.com/oneclickvirt/backtrace/bk"
+	backtracemodel "github.com/oneclickvirt/backtrace/model"
 	. "github.com/oneclickvirt/defaultset"
+	"github.com/oneclickvirt/ecs/utils"
 )
 
 type IpInfo struct {
@@ -36,7 +39,11 @@ func UpstreamsCheck(language string) {
 // UpstreamsCheckText runs the upstream probes without writing to the process
 // terminal. The orchestrator can therefore run it concurrently and publish
 // the complete section later without interleaving another section's output.
-func UpstreamsCheckText(language string) (output string) {
+func UpstreamsCheckText(language string) string {
+	return UpstreamsCheckTextContext(context.Background(), language, utils.StackType == "IPv6")
+}
+
+func UpstreamsCheckTextContext(ctx context.Context, language string, ipv6Only bool) (output string) {
 	var builder strings.Builder
 	defer func() {
 		if r := recover(); r != nil {
@@ -52,7 +59,7 @@ func UpstreamsCheckText(language string) (output string) {
 	results := ConcurrentResults{}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	if IPV4 != "" {
+	if IPV4 != "" && !ipv6Only {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -81,7 +88,13 @@ func UpstreamsCheckText(language string) (output string) {
 		defer func() {
 			_ = recover()
 		}()
-		result := backtrace.BackTrace(executor.IPV6)
+		var result string
+		if ipv6Only {
+			report := backtrace.RunRouteReport(ctx, backtrace.RouteReportConfig{Targets: IPv6BacktraceTargets()})
+			result = backtrace.RenderRouteReport(report)
+		} else {
+			result = backtrace.BackTrace(executor.IPV6)
+		}
 		mu.Lock()
 		results.backtraceResult = result
 		mu.Unlock()
@@ -107,4 +120,22 @@ func UpstreamsCheckText(language string) (output string) {
 		builder.WriteString(Yellow("When multiple routes share the same destination, detection may have passed the aggregation layer; only the first route is reliable.") + "\n")
 	}
 	return builder.String()
+}
+
+func IPv6BacktraceTargets() []backtrace.RouteTarget {
+	targets := make([]backtrace.RouteTarget, 0, len(backtracemodel.Ipv6s))
+	for index, address := range backtracemodel.Ipv6s {
+		name := backtracemodel.Ipv6Names[index]
+		var carrier string
+		switch {
+		case strings.Contains(name, "电信"):
+			carrier = "CT"
+		case strings.Contains(name, "联通"):
+			carrier = "CU"
+		case strings.Contains(name, "移动"):
+			carrier = "CM"
+		}
+		targets = append(targets, backtrace.RouteTarget{Name: name, Address: address, IPVersion: "v6", Carrier: carrier})
+	}
+	return targets
 }

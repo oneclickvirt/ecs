@@ -735,6 +735,11 @@ type NetCheckResult struct {
 	DNSReason    string
 }
 
+func (result NetCheckResult) IPv6Only() bool {
+	return result.Connected && (strings.EqualFold(result.StackType, "ipv6") ||
+		(result.StackType == "" && result.HasIPv6 && !result.HasIPv4))
+}
+
 // ConfigureDNS installs a process-local encrypted DNS fallback. Auto retains
 // the system resolver unless the resolver itself confirms it is unavailable.
 // An offline auto precheck gets a bounded fixed-address encrypted DNS query
@@ -743,13 +748,14 @@ type NetCheckResult struct {
 func ConfigureDNS(ctx context.Context, mode string, preCheck *NetCheckResult) dnsresolver.Status {
 	requested := dnsresolver.ParseMode(mode)
 	status := dnsresolver.Status{Requested: requested, Active: dnsresolver.ModeUnavailable, Reason: "network unavailable"}
-	config := dnsresolver.Config{Mode: requested}
+	config := dnsresolver.Config{Mode: requested, RequireIPv6: preCheck != nil && preCheck.IPv6Only()}
 	// Explicit encrypted modes remain useful when the generic connectivity
 	// probe has a false negative because it uses a different protocol or route.
 	if preCheck == nil || preCheck.Connected || requested == dnsresolver.ModeDoH || requested == dnsresolver.ModeDoT {
 		status = dnsConfigureFn(ctx, config)
 	} else if requested == dnsresolver.ModeAuto {
-		if _, reachable := dnsBootstrapReachableFn(ctx, config); reachable {
+		if stack, reachable := dnsBootstrapReachableFn(ctx, config); reachable {
+			config.RequireIPv6 = stack == "IPv6"
 			status = dnsConfigureFn(ctx, config)
 		} else {
 			status.Reason = "encrypted DNS endpoint unreachable"
@@ -905,10 +911,10 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 		{"IPv6", "[2400:3200::1]:53", "udp6"},         // 阿里 IPv6 DNS
 		{"IPv6", "[2001:4860:4860::8888]:53", "udp6"}, // Google IPv6 DNS
 		// HTTP HEAD
-		{"IPv4", "https://www.baidu.com", "http4"},     // 百度
-		{"IPv4", "https://1.1.1.1", "http4"},           // Cloudflare
-		{"IPv6", "https://[2400:3200::1]", "http6"},    // 阿里 IPv6
-		{"IPv6", "https://[2606:4700::1111]", "http6"}, // Cloudflare IPv6
+		{"IPv4", "https://www.baidu.com", "http4"},          // 百度
+		{"IPv4", "https://1.1.1.1", "http4"},                // Cloudflare
+		{"IPv6", "https://[2400:3200::1]", "http6"},         // 阿里 IPv6
+		{"IPv6", "https://[2606:4700:4700::1111]", "http6"}, // Cloudflare IPv6
 	}
 	for _, check := range checks {
 		wg.Add(1)
@@ -922,12 +928,16 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 			}()
 			switch kind {
 			case "udp4", "udp6":
-				dialer := &net.Dialer{
-					Timeout: timeout / 4,
+				probeCtx, cancel := context.WithTimeout(ctx, timeout/3)
+				defer cancel()
+				protocol := "ip4"
+				if kind == "udp6" {
+					protocol = "ip6"
 				}
-				conn, err := dialer.DialContext(ctx, kind, addr)
-				if err == nil && conn != nil {
-					conn.Close()
+				// A UDP socket can connect even when its gateway has no public
+				// route. Count this family only after receiving a DNS answer.
+				ips, err := makeResolver(kind, addr).LookupIP(probeCtx, protocol, "example.com")
+				if err == nil && len(ips) > 0 {
 					select {
 					case resultChan <- tag:
 					case <-ctx.Done():
@@ -935,6 +945,7 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 					}
 				}
 			case "http4", "http6":
+				probeTimeout := timeout / 2
 				var resolver *net.Resolver
 				family := "tcp4"
 				if kind == "http4" {
@@ -944,23 +955,31 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 					family = "tcp6"
 				}
 				dialer := &net.Dialer{
-					Timeout:  timeout / 4,
+					Timeout:  probeTimeout,
 					Resolver: resolver,
+				}
+				dial := dialer.DialContext
+				if addr == "https://1.1.1.1" || addr == "https://[2606:4700:4700::1111]" {
+					endpoint := strings.TrimPrefix(addr, "https://") + ":443"
+					dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+						return dialer.DialContext(ctx, network, endpoint)
+					}
+					addr = "https://one.one.one.one/"
 				}
 				transport := &http.Transport{
 					// http.Transport requests the generic tcp network. Preserve the
 					// intended health-check family explicitly so an AAAA-first DNS
 					// response cannot make the IPv4 probe succeed over IPv6.
-					DialContext:           precheckFamilyDialContext(dialer.DialContext, family),
+					DialContext:           precheckFamilyDialContext(dial, family),
 					MaxIdleConns:          1,
 					MaxIdleConnsPerHost:   1,
 					IdleConnTimeout:       time.Second,
-					TLSHandshakeTimeout:   timeout / 4,
-					ResponseHeaderTimeout: timeout / 4,
+					TLSHandshakeTimeout:   probeTimeout,
+					ResponseHeaderTimeout: probeTimeout,
 					DisableKeepAlives:     true,
 				}
 				client := &http.Client{
-					Timeout:   timeout / 4,
+					Timeout:   probeTimeout,
 					Transport: transport,
 					CheckRedirect: func(req *http.Request, via []*http.Request) error {
 						return http.ErrUseLastResponse
@@ -1018,7 +1037,7 @@ result:
 		stack = "IPv6"
 	}
 	StackType = stack
-	butils.CheckPublicAccess(3 * time.Second) // 设置basics检测，避免部分测试未启用
+	butils.StackType = stack
 	return NetCheckResult{
 		HasIPv4:   hasV4,
 		HasIPv6:   hasV6,

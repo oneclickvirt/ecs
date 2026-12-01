@@ -18,6 +18,7 @@ import (
 	"github.com/oneclickvirt/ecs/internal/params"
 	"github.com/oneclickvirt/ecs/internal/tests"
 	"github.com/oneclickvirt/ecs/utils"
+	nt3model "github.com/oneclickvirt/nt3/model"
 	pingmodel "github.com/oneclickvirt/pingtest/model"
 	"github.com/oneclickvirt/pingtest/pt"
 )
@@ -128,12 +129,46 @@ func RunTCPTests(ctx context.Context, config *params.Config, output, tempOutput 
 	return output + section
 }
 
-func runConfiguredPing(config *params.Config) string {
-	return pt.PingTestWithOptions(pt.PingOptions{
-		Language: config.Language,
-		Scope:    pingmodel.PingScope(config.PingScope),
-		Sort:     pingmodel.PingSort(config.PingSortOrder),
-	})
+func runConfiguredPing(ctx context.Context, config *params.Config, ipv6Only bool) string {
+	order := pingmodel.PingSort(config.PingSortOrder)
+	if !ipv6Only {
+		return pt.PingTestWithOptions(pt.PingOptions{
+			Language: config.Language,
+			Scope:    pingmodel.PingScope(config.PingScope),
+			Sort:     order,
+		})
+	}
+	if config.Language == "en" || config.PingScope == "international" {
+		return runIPv6Ping(ctx, pt.IPv6InternationalICMPTargets(), order)
+	}
+
+	registry, err := nt3model.LoadProvinceRoutes(ctx, nil, nil)
+	if err != nil {
+		return fmt.Sprintf("IPv6 PING 目标不可用: %v\n", err)
+	}
+	carriers := map[string]string{"ct": "电信", "cu": "联通", "cm": "移动"}
+	routes := nt3model.BuildProvinceLatencyTargets(registry.Routes, "ipv6")
+	targets := make([]pt.ICMPTarget, 0, len(routes))
+	for _, route := range routes {
+		targets = append(targets, pt.ICMPTarget{
+			Name: carriers[route.Carrier] + route.ProvinceName, Host: route.Host, IPVersion: route.IPVersion,
+		})
+	}
+	return runIPv6Ping(ctx, targets, order)
+}
+
+func runIPv6Ping(ctx context.Context, targets []pt.ICMPTarget, order pingmodel.PingSort) string {
+	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	results := pt.RunICMPProbes(probeCtx, targets, pt.ICMPProbeConfig{Concurrency: 24})
+	return pt.FormatICMPLatencies(results, order)
+}
+
+func runConfiguredTelegram(ctx context.Context, ipv6Only bool) string {
+	if ipv6Only {
+		return runIPv6Ping(ctx, pt.IPv6TelegramICMPTargets(), pingmodel.PingSortLatency)
+	}
+	return runLegacyTelegram()
 }
 
 // RunIpInfoCheck performs IP info check

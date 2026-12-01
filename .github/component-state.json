@@ -1,8 +1,8 @@
 {
   "components": {
-    "github.com/oneclickvirt/UnlockTests": "v0.0.55",
+    "github.com/oneclickvirt/UnlockTests": "v0.0.56",
     "github.com/oneclickvirt/backtrace": "v0.0.21",
-    "github.com/oneclickvirt/basics": "v0.0.39",
+    "github.com/oneclickvirt/basics": "v0.0.40",
     "github.com/oneclickvirt/cputest": "v0.0.18",
     "github.com/oneclickvirt/dd": "v0.0.4",
     "github.com/oneclickvirt/defaultset": "v0.0.2-20261019011310",
@@ -11,8 +11,8 @@
     "github.com/oneclickvirt/gostun": "v0.0.10",
     "github.com/oneclickvirt/mbw": "v0.0.3",
     "github.com/oneclickvirt/memorytest": "v0.0.14",
-    "github.com/oneclickvirt/nt3": "v0.0.27",
-    "github.com/oneclickvirt/pingtest": "v0.0.28",
+    "github.com/oneclickvirt/nt3": "v0.0.28",
+    "github.com/oneclickvirt/pingtest": "v0.0.29",
     "github.com/oneclickvirt/portchecker": "v0.0.7",
     "github.com/oneclickvirt/privatespeedtest": "v0.0.25",
     "github.com/oneclickvirt/security": "v0.0.22",
@@ -20,10 +20,10 @@
     "github.com/oneclickvirt/stream": "v0.0.3"
   },
   "fingerprints": {
-    "api/api.go": "5b1b421ae184dc35f855d73aab0be7f8783ef30acd035018fa210ef187cf9bfe",
-    "go.mod": "97c9a2a08e8c176b120d5cf4c219706e1aa558e8e883b8669028d58c3bf8caca",
-    "go.sum": "40a5db81e2f57902c890bcf00ab0e5b5e25c173e3c0f55054bc34983222a47fa"
+    "api/api.go": "dccd0b473220b406aeb8180cad214851133d1e6034460b3a528c25b9fe5f5f74",
+    "go.mod": "5c0ef43543f69a73032b2f0cb605a56ef0d12e165cd4c5b2efe80c9f35e2f419",
+    "go.sum": "264d92af9da5fab296247e1bff7ad4be4d02ec97395e07e753280434d1b9c4e9"
   },
   "format": 1,
-  "version": "v0.2.31"
+  "version": "v0.2.32"
 }
