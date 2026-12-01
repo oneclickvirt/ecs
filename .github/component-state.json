@@ -1,6 +1,6 @@
 {
   "components": {
-    "github.com/oneclickvirt/UnlockTests": "v0.0.52",
+    "github.com/oneclickvirt/UnlockTests": "v0.0.53",
     "github.com/oneclickvirt/backtrace": "v0.0.21",
     "github.com/oneclickvirt/basics": "v0.0.39",
     "github.com/oneclickvirt/cputest": "v0.0.18",
@@ -20,10 +20,10 @@
     "github.com/oneclickvirt/stream": "v0.0.3"
   },
   "fingerprints": {
-    "api/api.go": "ed789d7014bc89004680ba0e7dd9f4eaf005bd64b64e9071d3cde0eb18e9ef4d",
-    "go.mod": "b3ee5fe4f29a3d6669bd17c207190913a06e07dccda87aaf6414be65273178b2",
-    "go.sum": "bbabcf297bcecf9c58d3e289c0abc3418aae5bfdb1535e07df2ab8b82176270a"
+    "api/api.go": "43fb49197ff48eda5d98e745b61795730d674cc8182b5599121ba7d697e84eb3",
+    "go.mod": "da12de25bbb240cb41a037965d49d3c9a75676ebe462f7d2c27bf8463c466a26",
+    "go.sum": "16f32e9b478eeb92937c2a2282466c1a58a886ce45fdb1572dcfb57e9b4f0353"
   },
   "format": 1,
-  "version": "v0.2.28"
+  "version": "v0.2.30"
 }
