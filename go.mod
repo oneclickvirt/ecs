@@ -20,10 +20,9 @@ require (
 	github.com/oneclickvirt/nt3 v0.0.28
 	github.com/oneclickvirt/pingtest v0.0.29
 	github.com/oneclickvirt/portchecker v0.0.7
-	github.com/oneclickvirt/privatespeedtest v0.0.25
-	github.com/oneclickvirt/security v0.0.22
 	github.com/oneclickvirt/speedtest v0.0.37
 	github.com/showwin/speedtest-go v1.8.3
+	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
 )
 
@@ -119,7 +118,6 @@ require (
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	howett.net/plist v1.0.2-0.20250314012144-ee69052608d9 // indirect
