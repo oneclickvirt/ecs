@@ -9,7 +9,7 @@ require (
 	github.com/imroc/req/v3 v3.61.0
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/nxtrace/NTrace-core v1.7.6
-	github.com/oneclickvirt/UnlockTests v0.0.53
+	github.com/oneclickvirt/UnlockTests v0.0.55
 	github.com/oneclickvirt/backtrace v0.0.21
 	github.com/oneclickvirt/basics v0.0.39
 	github.com/oneclickvirt/cputest v0.0.18
