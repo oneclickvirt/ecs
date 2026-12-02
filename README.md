@@ -84,37 +84,37 @@ value is exported to child processes. Clear both variables before an interactive
 - **International users without acceleration:**
 
   ```bash
-  export noninteractive=true && curl -L https://raw.githubusercontent.com/oneclickvirt/ecs/master/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs -l=en
+  export noninteractive=true && curl -L https://raw.githubusercontent.com/oneclickvirt/ecs/master/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs
   ```
 
 - **International/domestic users with CDN acceleration:**
 
   ```bash
-  export noninteractive=true && curl -L https://cdn.spiritlhl.net/https://raw.githubusercontent.com/oneclickvirt/ecs/master/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs -l=en
+  export noninteractive=true && curl -L https://cdn.spiritlhl.net/https://raw.githubusercontent.com/oneclickvirt/ecs/master/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs
   ```
 
 - **Domestic users with CNB acceleration:**
 
   ```bash
-  export noninteractive=true && export CN=true && curl -L https://cnb.cool/oneclickvirt/ecs/-/git/raw/main/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs -l=en
+  export noninteractive=true && export CN=true && curl -L https://cnb.cool/oneclickvirt/ecs/-/git/raw/main/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs
   ```
 
 - **Short Link:**
 
   ```bash
-  export noninteractive=true && curl -L https://bash.spiritlhl.net/goecs -o goecs.sh && chmod +x goecs.sh && bash goecs.sh install && goecs -l=en
+  export noninteractive=true && curl -L https://bash.spiritlhl.net/goecs -o goecs.sh && chmod +x goecs.sh && bash goecs.sh install && goecs
   ```
   
   OR
 
   ```bash
-  export noninteractive=true && curl -L https://ba.sh/JrVa -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs -l=en
+  export noninteractive=true && curl -L https://ba.sh/JrVa -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs
   ```
 
 - **Online with no local DNS (requires DoH-capable curl, such as curl 7.62+):**
 
   ```bash
-  export noninteractive=true && curl --doh-url https://cloudflare-dns.com/dns-query --resolve cloudflare-dns.com:443:1.1.1.1,1.0.0.1 -L https://raw.githubusercontent.com/oneclickvirt/ecs/master/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs -l=en
+  export noninteractive=true && curl --doh-url https://cloudflare-dns.com/dns-query --resolve cloudflare-dns.com:443:1.1.1.1,1.0.0.1 -L https://raw.githubusercontent.com/oneclickvirt/ecs/master/goecs.sh -o goecs.sh && chmod +x goecs.sh && ./goecs.sh install && goecs
   ```
 
 **For more accurate testing, please follow the detailed instructions below to install and add non-essential dependencies**
@@ -184,7 +184,7 @@ The following commands control whether dependencies are installed, whether the p
 7. **Invoke the menu**
 
    ```bash
-   goecs -l=en
+   goecs
    ```
 
 </details>
@@ -307,13 +307,13 @@ Please ensure Docker is installed on your machine before executing the following
 Privileged mode + host network
 
 ```shell
-docker run --rm --privileged --network host spiritlhl/goecs:latest -menu=false -l=en
+docker run --rm --privileged --network host spiritlhl/goecs:latest -menu=false
 ```
 
 Unprivileged mode + non-host network
 
 ```shell
-docker run --rm spiritlhl/goecs:latest -menu=false -l=en
+docker run --rm spiritlhl/goecs:latest -menu=false
 ```
 
 Using Docker to execute tests will result in some hardware testing bias and virtualization architecture detection failure. Direct testing is recommended over Docker testing.
@@ -325,13 +325,13 @@ Please ensure Docker is installed on your machine before executing the following
 Privileged mode + host network
 
 ```shell
-docker run --rm --privileged --network host docker.cnb.cool/oneclickvirt/ecs:latest -menu=false -l=en
+docker run --rm --privileged --network host docker.cnb.cool/oneclickvirt/ecs:latest -menu=false
 ```
 
 Unprivileged mode + non-host network
 
 ```shell
-docker run --rm docker.cnb.cool/oneclickvirt/ecs:latest -menu=false -l=en
+docker run --rm docker.cnb.cool/oneclickvirt/ecs:latest -menu=false
 ```
 
 </details>
@@ -384,7 +384,7 @@ go build -ldflags="-checklinkname=0" -o goecs
 
 4. Run test
 ```bash
-./goecs -menu=false -l=en
+./goecs -menu=false
 ```
 
 Supported compilation parameters:
