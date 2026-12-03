@@ -14,16 +14,16 @@
     "github.com/oneclickvirt/nt3": "v0.0.28",
     "github.com/oneclickvirt/pingtest": "v0.0.29",
     "github.com/oneclickvirt/portchecker": "v0.0.7",
-    "github.com/oneclickvirt/privatespeedtest": "v0.0.25",
+    "github.com/oneclickvirt/privatespeedtest": "v0.0.26",
     "github.com/oneclickvirt/security": "v0.0.23",
     "github.com/oneclickvirt/speedtest": "v0.0.37",
     "github.com/oneclickvirt/stream": "v0.0.3"
   },
   "fingerprints": {
-    "api/api.go": "44b804ba14f2dbd7d08501605ef0a1d4148eed4fcd53beb8e1934debc025ca05",
-    "go.mod": "f9a79429740343884f170ac1e18567b200830445b27a0ba148feb5dc1951b08b",
-    "go.sum": "c675f126d6bb51e761e6e68d9aa3136d0a5f2d64b9dcc2c57b7a1d01f4c2d6e2"
+    "api/api.go": "56541ddc93c0e659eeced603c9f93848b7f5494b6acc3403a4c2989a65a38e85",
+    "go.mod": "d016a73c4845085110cb79573dab6cee634c4c0b65463ec07b3314b9172694d1",
+    "go.sum": "a88a86226ef30c45665714e5210d7d671fbf4ffe3a8297311dfbe059a5bf5225"
   },
   "format": 1,
-  "version": "v0.2.34"
+  "version": "v0.2.35"
 }
