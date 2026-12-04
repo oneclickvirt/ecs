@@ -22,7 +22,7 @@ require (
 	github.com/oneclickvirt/portchecker v0.0.7
 	github.com/oneclickvirt/privatespeedtest v0.0.26
 	github.com/oneclickvirt/security v0.0.23
-	github.com/oneclickvirt/speedtest v0.0.37
+	github.com/oneclickvirt/speedtest v0.0.38
 	github.com/showwin/speedtest-go v1.8.3
 	golang.org/x/term v0.48.0
 )

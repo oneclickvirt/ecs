@@ -16,14 +16,14 @@
     "github.com/oneclickvirt/portchecker": "v0.0.7",
     "github.com/oneclickvirt/privatespeedtest": "v0.0.26",
     "github.com/oneclickvirt/security": "v0.0.23",
-    "github.com/oneclickvirt/speedtest": "v0.0.37",
+    "github.com/oneclickvirt/speedtest": "v0.0.38",
     "github.com/oneclickvirt/stream": "v0.0.3"
   },
   "fingerprints": {
-    "api/api.go": "56541ddc93c0e659eeced603c9f93848b7f5494b6acc3403a4c2989a65a38e85",
-    "go.mod": "d016a73c4845085110cb79573dab6cee634c4c0b65463ec07b3314b9172694d1",
-    "go.sum": "a88a86226ef30c45665714e5210d7d671fbf4ffe3a8297311dfbe059a5bf5225"
+    "api/api.go": "6e9a3670998026d29dad734831deee408716a4416500f30174c5157819f04fc5",
+    "go.mod": "9fddd38d44de4964e57b474b8a52c8cb33fad5ea15d7df429b6cf178c5aed1b1",
+    "go.sum": "7927cb02e0757019d330d34338cf022e3898e90bddc2eb90c2615af63c5d69d8"
   },
   "format": 1,
-  "version": "v0.2.35"
+  "version": "v0.2.36"
 }
