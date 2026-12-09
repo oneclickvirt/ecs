@@ -24,6 +24,24 @@ Shell 版本：[https://github.com/spiritLHLS/ecs](https://github.com/spiritLHLS
 
 ---
 
+## **赞助商**
+
+> [想成为赞助商？](https://github.com/oneclickvirt/ecs/issues)
+
+<details open>
+<summary>点击折叠</summary>
+
+<table>
+<tr>
+<td width="180"><a href="https://www.rapidproxy.io/?ref=oneclickvirt" target="_blank"><img src="./.back/rapidproxy.png" alt="RapidProxy" width="150"></a></td>
+<td><b>RapidProxy</b> 提供覆盖全球 195+ 个国家和地区的 9000 万+ 住宅 IP，适用于全球网络测试和地理位置定向访问。支持 HTTP(S)/SOCKS5 协议，流量永不过期。<br>🎁 使用优惠码 <b>RAPID10</b>，享受 9 折优惠 — <a href="https://www.rapidproxy.io/?ref=oneclickvirt" target="_blank"><u>立即体验 RapidProxy</u></a></td>
+</tr>
+</table>
+
+</details>
+
+---
+
 ## **适配系统和架构**
 
 ### **编译与测试支持情况**

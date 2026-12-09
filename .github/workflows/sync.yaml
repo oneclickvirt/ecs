@@ -56,6 +56,10 @@ jobs:
         [ -f "README_EN.md" ] && cp README_EN.md temp_repo/ || true
         [ -f "README_ZH.md" ] && cp README_ZH.md temp_repo/ || true
         cp LICENSE temp_repo/
+        if [ -f .back/rapidproxy.png ]; then
+          mkdir -p temp_repo/.back
+          cp .back/rapidproxy.png temp_repo/.back/
+        fi
     - name: Copy current public Skill and knowledge metadata
       if: steps.release.outputs.publish == 'true'
       shell: bash

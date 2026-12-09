@@ -24,6 +24,24 @@ Shell version: [https://github.com/spiritLHLS/ecs/blob/main/README_EN.md](https:
 
 ---
 
+## **Sponsors**
+
+> [Want to be a sponsor?](https://github.com/oneclickvirt/ecs/issues)
+
+<details open>
+<summary>Click to fold</summary>
+
+<table>
+<tr>
+<td width="180"><a href="https://www.rapidproxy.io/?ref=oneclickvirt" target="_blank"><img src="./.back/rapidproxy.png" alt="RapidProxy" width="150"></a></td>
+<td><b>RapidProxy</b> provides 90M+ residential IPs across 195+ countries and regions for global network testing and geo-targeted access. It supports HTTP(S) and SOCKS5, and bandwidth never expires.<br>🎁 Use code <b>RAPID10</b> for 10% off — <a href="https://www.rapidproxy.io/?ref=oneclickvirt" target="_blank"><u>Try RapidProxy now</u></a></td>
+</tr>
+</table>
+
+</details>
+
+---
+
 ## **Supported Systems and Architectures**
 
 ### **Compilation and Testing Support**
