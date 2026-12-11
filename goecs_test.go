@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,17 +14,35 @@ import (
 )
 
 func TestSpeedtestDependencyContract(t *testing.T) {
-	if got := speedtestmodel.SpeedTestVersion; got != "v0.0.38" {
-		t.Fatalf("speedtest component version = %q, want v0.0.38", got)
+	componentPin := pinnedSpeedtestModuleVersion(t, "github.com/oneclickvirt/speedtest")
+	if got := speedtestmodel.SpeedTestVersion; got != componentPin {
+		t.Fatalf("speedtest component version = %q, want %q", got, componentPin)
 	}
-	if got := showwinspeedtest.Version(); got != "1.8.3" {
-		t.Fatalf("speedtest-go version = %q, want 1.8.3", got)
+	libraryPin := strings.TrimPrefix(pinnedSpeedtestModuleVersion(t, "github.com/showwin/speedtest-go"), "v")
+	if got := showwinspeedtest.Version(); got != libraryPin {
+		t.Fatalf("speedtest-go version = %q, want %q", got, libraryPin)
 	}
 	client := speedtestmodel.NewThroughputHTTPClient(speedtestmodel.NetworkIPv4, time.Second)
 	transport, ok := client.Transport.(*http.Transport)
 	if !ok || !transport.DisableKeepAlives {
 		t.Fatalf("speedtest throughput transport = %#v, want isolated HTTP connections", client.Transport)
 	}
+}
+
+func pinnedSpeedtestModuleVersion(t *testing.T, module string) string {
+	t.Helper()
+	contents, err := os.ReadFile("go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(contents), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == module {
+			return fields[1]
+		}
+	}
+	t.Fatalf("module %s is not pinned", module)
+	return ""
 }
 
 func TestEmbeddedResolverCatalogIncludesValidatedDoT(t *testing.T) {
