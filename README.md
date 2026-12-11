@@ -90,6 +90,20 @@ Shell version: [https://github.com/spiritLHLS/ecs/blob/main/README_EN.md](https:
 
 ### **Linux/FreeBSD/MacOS**
 
+#### **Homebrew**
+
+Install on macOS or Linux (ARM64 or x86-64).
+
+```bash
+brew tap oneclickvirt/tap
+brew trust --formula oneclickvirt/tap/goecs
+brew install oneclickvirt/tap/goecs
+goecs
+```
+
+On older Homebrew versions without `brew trust`, run `brew install oneclickvirt/tap/goecs` directly.
+Upgrade with `brew update && brew upgrade oneclickvirt/tap/goecs`.
+
 #### **One-click command**
 
 **One-Click Command** will **Not install Dependencies** by Default, **Not update Package Manager** by Default, **Non-Interactive Mode** by Default.
