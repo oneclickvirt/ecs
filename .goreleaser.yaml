@@ -58,6 +58,8 @@ builds:
       - CGO_ENABLED=1
       - CC=o64-clang
       - CXX=o64-clang++
+      # Match Go 1.27's minimum so the linker marks __DATA_CONST read-only.
+      - MACOSX_DEPLOYMENT_TARGET=13.0
     ldflags:
       - -s -w -X main.ecsVersion={{.Tag}} -X main.arch={{.Arch}} -checklinkname=0
     goos:

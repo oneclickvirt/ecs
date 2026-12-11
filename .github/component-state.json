@@ -20,10 +20,10 @@
     "github.com/oneclickvirt/stream": "v0.0.3"
   },
   "fingerprints": {
-    "api/api.go": "c075bba895943112dd53dc11d9e3d0388379ec4e139fb529a1e0a86ae2da2500",
+    "api/api.go": "f1a5267ceb9bae2e7a50fa827961529b7b0d23f7ef57e794031684a14dadd4be",
     "go.mod": "66dfd24b771a8425ddd674fd22d37e00812c7a80e26ad175c43ed900b86a4e5c",
     "go.sum": "e190fc89252007aa63a19de6b253fa6bafaac70e78a4c48649e861888e93f458"
   },
   "format": 1,
-  "version": "v0.2.38"
+  "version": "v0.2.39"
 }
