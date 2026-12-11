@@ -145,10 +145,6 @@ github.com/oneclickvirt/pingtest v0.0.30 h1:aJyq4KvY7ux2C/0cJ5b+Bsi3tgvPx+oBsTPZ
 github.com/oneclickvirt/pingtest v0.0.30/go.mod h1:dGz5256NHIbasM8++ZYG2LFKjadRjR7Cb6SmYwQWVTw=
 github.com/oneclickvirt/portchecker v0.0.7 h1:D3Q01FZgjGTrTBJgWqRoeFbBWViJl4gE+v8alIlUeAM=
 github.com/oneclickvirt/portchecker v0.0.7/go.mod h1:9sjMDPCd4Z40wkYB0S9gQPGH8YPtnNE1ZJthVIuHUzA=
-github.com/oneclickvirt/privatespeedtest v0.0.27 h1:eo5xijvhTaykG+yiv/OJcwMi/iwiACvEnuPwc4Q9Kgk=
-github.com/oneclickvirt/privatespeedtest v0.0.27/go.mod h1:/zov/Bz/wXUSXg/5UQkosp5yzjprbtrFv4ApomuOWdo=
-github.com/oneclickvirt/security v0.0.24 h1:wHHg+CeEAgtIoPUggVlqKFmjZUDhUzibUHZU41FpVFQ=
-github.com/oneclickvirt/security v0.0.24/go.mod h1:EjOX3MhuGx0TVQ2TVYuRUkYEVi1/5hLgdbZywrPp6bk=
 github.com/oneclickvirt/speedtest v0.0.39 h1:I9ZsAqXTcRAnICgKFomaNzUhKprtLq3Em1ms4NmLEhI=
 github.com/oneclickvirt/speedtest v0.0.39/go.mod h1:G6cjOMcSpN/0yeHvK/bUVpBBYjiFev5N+UWGKHXaVJw=
 github.com/oneclickvirt/stream v0.0.3 h1:sZXngjS5olfS9WQqgsPcMp7y9LQbKULK6JoH3vQ3ch8=
