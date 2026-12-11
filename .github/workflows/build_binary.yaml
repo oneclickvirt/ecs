@@ -317,10 +317,11 @@ jobs:
           echo "Checked out speedtest source is not the requested immutable tag: $SPEEDTEST_REF" >&2
           exit 1
         fi
-        # Workspace-selected modules intentionally report an empty Version
-        # from `go list -m`; validate the immutable component ref instead.
-        test "$SPEEDTEST_REF" = "v0.0.38"
-        test "$(go list -m -f '{{.Version}}' github.com/showwin/speedtest-go)" = "v1.8.3"
+        # Workspace modules report an empty Version; the checked-out component
+        # tag above is authoritative. The external Go module must match go.mod.
+        expected_speedtest_go="$(awk '$1 == "github.com/showwin/speedtest-go" { print $2; exit }' go.mod)"
+        test -n "$expected_speedtest_go"
+        test "$(go list -m -f '{{.Version}}' github.com/showwin/speedtest-go)" = "$expected_speedtest_go"
         go test -race ./...
         go vet ./...
         git diff --exit-code -- go.mod go.sum
