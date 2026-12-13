@@ -163,7 +163,7 @@ func runLegacyTests(ctx context.Context, preCheck utils.NetCheckResult, config *
 		}
 		if config.SecurityTestStatus {
 			plan.independent = append(plan.independent, bufferedTask{name: "security", run: func(taskCtx context.Context) string {
-				return bufferedSecuritySection(taskCtx, config, securityInfo, infoMutex)
+				return bufferedSecuritySection(taskCtx, config, preCheck, securityInfo, infoMutex)
 			}})
 		}
 		if config.EmailTestStatus {
@@ -503,11 +503,11 @@ func bufferedMediaSection(ctx context.Context, config *params.Config, preCheck u
 	return legacySectionText(title, config, result)
 }
 
-func bufferedSecuritySection(ctx context.Context, config *params.Config, securityInfo *string, infoMutex *sync.Mutex) string {
+func bufferedSecuritySection(ctx context.Context, config *params.Config, preCheck utils.NetCheckResult, securityInfo *string, infoMutex *sync.Mutex) string {
 	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
 		return ""
 	}
-	result := runLegacySecurity(tests.IPV4, tests.IPV6, config.Language)
+	result := runLegacySecurity(ctx, preCheck, tests.IPV4, tests.IPV6, config.Language)
 	setBufferedInfo(securityInfo, result, infoMutex)
 	title := "IP-Quality-Check"
 	if config.Language == "zh" {

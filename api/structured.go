@@ -269,17 +269,7 @@ func collectStructuredExtras(ctx context.Context, preCheck utils.NetCheckResult,
 	speedNetwork := speedNetworkForPreCheck(preCheck)
 	inputs, dataFiles, primary, loadErr := loadComponentDataWithSpeedNetwork(ctx, config.DataOffline, speedNetwork)
 	extras := structuredExtras{data: primary, dataFiles: dataFiles, err: loadErr}
-	publicIPv4, publicIPv6 := GetIPv4Address(), GetIPv6Address()
-	if preCheck.Connected && (publicIPv4 == "" || publicIPv6 == "") {
-		// Preserve this run's known addresses. Only refill the missing
-		// family on a dual stack, without blocking on an absent stack.
-		need4 := preCheck.HasIPv4 || preCheck.StackType == "IPv4" || preCheck.StackType == "DualStack"
-		need6 := preCheck.HasIPv6 || preCheck.StackType == "IPv6" || preCheck.StackType == "DualStack"
-		if !need4 && !need6 {
-			need4, need6 = true, true
-		}
-		publicIPv4, publicIPv6 = structuredIdentity(ctx, publicIPv4, publicIPv6, need4, need6)
-	}
+	publicIPv4, publicIPv6 := utils.FillPublicIPs(ctx, preCheck, GetIPv4Address(), GetIPv6Address())
 	inputs.Network = preCheck.Connected && ctx.Err() == nil
 	inputs.PublicIPv4 = publicIPv4
 	inputs.PublicIPv6 = publicIPv6

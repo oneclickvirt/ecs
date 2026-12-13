@@ -5,10 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
-	"net/http"
-	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -544,70 +541,6 @@ func configureStructuredLogging(enabled bool) {
 	nt3model.EnableLoger = enabled
 	pingmodel.EnableLoger = enabled
 	speedmodel.EnableLoger = enabled
-}
-
-func structuredIdentity(ctx context.Context, ipv4, ipv6 string, need4, need6 bool) (string, string) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	var wg sync.WaitGroup
-	if ipv4 == "" && need4 {
-		wg.Go(func() { ipv4 = lookupIdentity(ctx, "ipv4", "tcp4", "https://v4.ident.me/") })
-	}
-	if ipv6 == "" && need6 {
-		wg.Go(func() { ipv6 = lookupIdentity(ctx, "ipv6", "tcp6", "https://v6.ident.me/") })
-	}
-	wg.Wait()
-	return ipv4, ipv6
-}
-
-func lookupIdentity(ctx context.Context, version, family, alternate string) string {
-	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	transport := &http.Transport{
-		DialContext: func(dialCtx context.Context, _, address string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(dialCtx, family, address)
-		},
-		DisableKeepAlives: true,
-	}
-	client := &http.Client{
-		Transport:     transport,
-		Timeout:       2 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	for _, endpoint := range []string{"https://api64.ipify.org/", alternate, "https://" + version + ".icanhazip.com/"} {
-		request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, endpoint, nil)
-		if err != nil {
-			continue
-		}
-		response, err := client.Do(request)
-		if err != nil {
-			continue
-		}
-		var ip string
-		if response.StatusCode == http.StatusOK {
-			ip = readPublicIP(response.Body, version)
-		}
-		response.Body.Close()
-		if ip != "" {
-			return ip
-		}
-	}
-	return ""
-}
-
-func readPublicIP(body io.Reader, version string) string {
-	const limit = 128
-	buffer, err := io.ReadAll(io.LimitReader(body, limit+1))
-	if err != nil || len(buffer) > limit {
-		return ""
-	}
-	address := strings.TrimSpace(string(buffer))
-	parsed, err := netip.ParseAddr(address)
-	if err != nil || parsed.Zone() != "" || parsed.Is4In6() || !parsed.IsGlobalUnicast() || parsed.IsPrivate() || (version == "ipv4") != parsed.Is4() {
-		return ""
-	}
-	return address
 }
 
 func mergeComponentTCPTargets(targets []TCPTarget) []TCPTarget {
