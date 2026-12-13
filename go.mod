@@ -9,7 +9,7 @@ require (
 	github.com/imroc/req/v3 v3.61.0
 	github.com/mattn/go-runewidth v0.0.31
 	github.com/nxtrace/NTrace-core v1.7.6
-	github.com/oneclickvirt/UnlockTests v0.0.59
+	github.com/oneclickvirt/UnlockTests v0.0.60
 	github.com/oneclickvirt/backtrace v0.0.22
 	github.com/oneclickvirt/basics v0.0.42
 	github.com/oneclickvirt/cputest v0.0.21
@@ -21,7 +21,7 @@ require (
 	github.com/oneclickvirt/pingtest v0.0.30
 	github.com/oneclickvirt/portchecker v0.0.7
 	github.com/oneclickvirt/privatespeedtest v0.0.27
-	github.com/oneclickvirt/security v0.0.24
+	github.com/oneclickvirt/security v0.0.25
 	github.com/oneclickvirt/speedtest v0.0.39
 	github.com/showwin/speedtest-go v1.8.3
 	golang.org/x/sys v0.51.0

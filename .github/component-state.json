@@ -1,6 +1,6 @@
 {
   "components": {
-    "github.com/oneclickvirt/UnlockTests": "v0.0.59",
+    "github.com/oneclickvirt/UnlockTests": "v0.0.60",
     "github.com/oneclickvirt/backtrace": "v0.0.22",
     "github.com/oneclickvirt/basics": "v0.0.42",
     "github.com/oneclickvirt/cputest": "v0.0.21",
@@ -15,15 +15,15 @@
     "github.com/oneclickvirt/pingtest": "v0.0.30",
     "github.com/oneclickvirt/portchecker": "v0.0.7",
     "github.com/oneclickvirt/privatespeedtest": "v0.0.27",
-    "github.com/oneclickvirt/security": "v0.0.24",
+    "github.com/oneclickvirt/security": "v0.0.25",
     "github.com/oneclickvirt/speedtest": "v0.0.39",
     "github.com/oneclickvirt/stream": "v0.0.3"
   },
   "fingerprints": {
-    "api/api.go": "f1a5267ceb9bae2e7a50fa827961529b7b0d23f7ef57e794031684a14dadd4be",
-    "go.mod": "66dfd24b771a8425ddd674fd22d37e00812c7a80e26ad175c43ed900b86a4e5c",
-    "go.sum": "e190fc89252007aa63a19de6b253fa6bafaac70e78a4c48649e861888e93f458"
+    "api/api.go": "b1a13b8ac4edafabf77b89bd31a9ef930e6af58ce7329a4ea679e950b00e87b3",
+    "go.mod": "2f17397c3e2acddbf133b543385349a117d75712265128e745c562d44d2aa6c4",
+    "go.sum": "91ea52bacffc7eb49fdb4c5df41ade0afaae1eccce0eff5fdc3e75badac932a7"
   },
   "format": 1,
-  "version": "v0.2.39"
+  "version": "v0.2.40"
 }
