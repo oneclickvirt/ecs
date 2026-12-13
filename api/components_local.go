@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -545,63 +546,54 @@ func configureStructuredLogging(enabled bool) {
 	speedmodel.EnableLoger = enabled
 }
 
-func structuredIdentity(ctx context.Context) (string, string) {
+func structuredIdentity(ctx context.Context, ipv4, ipv6 string, need4, need6 bool) (string, string) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	type identityResult struct {
-		version string
-		address string
+	var wg sync.WaitGroup
+	if ipv4 == "" && need4 {
+		wg.Go(func() { ipv4 = lookupIdentity(ctx, "ipv4", "tcp4", "https://v4.ident.me/") })
 	}
-	results := make(chan identityResult, 2)
-	for _, probe := range []struct {
-		version string
-		network string
-		url     string
-	}{
-		{version: "ipv4", network: "tcp4", url: "https://api4.ipify.org"},
-		{version: "ipv6", network: "tcp6", url: "https://api6.ipify.org"},
-	} {
-		go func(probe struct{ version, network, url string }) {
-			probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			defer cancel()
-			transport := &http.Transport{DialContext: (&net.Dialer{}).DialContext}
-			transport.DialContext = func(dialCtx context.Context, _, address string) (net.Conn, error) {
-				return (&net.Dialer{}).DialContext(dialCtx, probe.network, address)
-			}
-			defer transport.CloseIdleConnections()
-			request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, probe.url, nil)
-			if err != nil {
-				results <- identityResult{version: probe.version}
-				return
-			}
-			response, err := (&http.Client{Transport: transport}).Do(request)
-			if err != nil {
-				results <- identityResult{version: probe.version}
-				return
-			}
-			defer response.Body.Close()
-			address := ""
-			if response.StatusCode == http.StatusOK {
-				address = readPublicIP(response.Body, probe.version)
-			}
-			results <- identityResult{version: probe.version, address: address}
-		}(probe)
+	if ipv6 == "" && need6 {
+		wg.Go(func() { ipv6 = lookupIdentity(ctx, "ipv6", "tcp6", "https://v6.ident.me/") })
 	}
-	var ipv4, ipv6 string
-	for range 2 {
-		select {
-		case result := <-results:
-			if result.version == "ipv4" {
-				ipv4 = result.address
-			} else {
-				ipv6 = result.address
-			}
-		case <-ctx.Done():
-			return ipv4, ipv6
+	wg.Wait()
+	return ipv4, ipv6
+}
+
+func lookupIdentity(ctx context.Context, version, family, alternate string) string {
+	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	transport := &http.Transport{
+		DialContext: func(dialCtx context.Context, _, address string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(dialCtx, family, address)
+		},
+		DisableKeepAlives: true,
+	}
+	client := &http.Client{
+		Transport:     transport,
+		Timeout:       2 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	for _, endpoint := range []string{"https://api64.ipify.org/", alternate, "https://" + version + ".icanhazip.com/"} {
+		request, err := http.NewRequestWithContext(probeCtx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			continue
+		}
+		response, err := client.Do(request)
+		if err != nil {
+			continue
+		}
+		var ip string
+		if response.StatusCode == http.StatusOK {
+			ip = readPublicIP(response.Body, version)
+		}
+		response.Body.Close()
+		if ip != "" {
+			return ip
 		}
 	}
-	return ipv4, ipv6
+	return ""
 }
 
 func readPublicIP(body io.Reader, version string) string {
@@ -611,8 +603,8 @@ func readPublicIP(body io.Reader, version string) string {
 		return ""
 	}
 	address := strings.TrimSpace(string(buffer))
-	parsed := net.ParseIP(address)
-	if parsed == nil || (version == "ipv4") != (parsed.To4() != nil) {
+	parsed, err := netip.ParseAddr(address)
+	if err != nil || parsed.Zone() != "" || parsed.Is4In6() || !parsed.IsGlobalUnicast() || parsed.IsPrivate() || (version == "ipv4") != parsed.Is4() {
 		return ""
 	}
 	return address

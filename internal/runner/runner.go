@@ -204,7 +204,7 @@ func RunBasicTests(ctx context.Context, preCheck utils.NetCheckResult, config *p
 	defer outputMutex.Unlock()
 	return utils.PrintAndCapture(func() {
 		utils.PrintHead(config.Language, config.Width, config.EcsVersion)
-		if config.BasicStatus || config.SecurityTestStatus {
+		if config.BasicStatus || (config.SecurityTestStatus && !config.OnlyIpInfoCheck) {
 			if config.BasicStatus {
 				if config.Language == "zh" {
 					utils.PrintCenteredTitle("系统基础信息", config.Width)
@@ -248,7 +248,7 @@ func bufferedBasicSection(ctx context.Context, preCheck utils.NetCheckResult, co
 	}
 
 	var collectedBasic, collectedSecurity string
-	if config.BasicStatus || config.SecurityTestStatus {
+	if config.BasicStatus || (config.SecurityTestStatus && !config.OnlyIpInfoCheck) {
 		checkType := config.Nt3CheckType
 		switch {
 		case preCheck.Connected && preCheck.StackType == "IPv4":

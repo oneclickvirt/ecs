@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	runewidth "github.com/mattn/go-runewidth"
 	dnsresolver "github.com/oneclickvirt/basics/network/resolver"
@@ -509,5 +510,55 @@ func TestCaptureOutputRestoresStreamsAfterPanic(t *testing.T) {
 	}
 	if got := CaptureOutputSilent(func() { fmt.Println("next chapter") }); got != " next chapter\n" {
 		t.Fatalf("next chapter = %q", got)
+	}
+}
+
+// Verify actual TLS connections on both loopback families, including hosts
+// that refuse HEAD. A successful DNS lookup alone cannot satisfy this probe.
+func TestHTTPSReachablePinsRealAddressFamily(t *testing.T) {
+	for _, tc := range []struct{ family, other, listen string }{
+		{"tcp4", "tcp6", "127.0.0.1:0"},
+		{"tcp6", "tcp4", "[::1]:0"},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			l, err := net.Listen(tc.family, tc.listen)
+			if err != nil {
+				t.Skipf("loopback unavailable: %v", err)
+			}
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodHead {
+					t.Errorf("unexpected method %q", r.Method)
+				}
+				w.WriteHeader(http.StatusTooManyRequests)
+			}))
+			server.Listener.Close()
+			server.Listener = l
+			server.StartTLS()
+			defer server.Close()
+			for _, family := range []string{tc.family, tc.other} {
+				tr := server.Client().Transport.(*http.Transport).Clone()
+				tr.DialContext = precheckFamilyDialContext((&net.Dialer{}).DialContext, family)
+				tr.DisableKeepAlives = true
+				client := &http.Client{Transport: tr, Timeout: time.Second}
+				if reachable := httpsReachable(context.Background(), client, server.URL); reachable != (family == tc.family) {
+					t.Fatalf("dial %s listener %s: reachable=%v", family, tc.family, reachable)
+				}
+			}
+		})
+	}
+}
+
+func TestOnlyBasicsIPInfoKeepsAddressWithoutGeo(t *testing.T) {
+	old := networkCheckFn
+	t.Cleanup(func() { networkCheckFn = old })
+	networkCheckFn = func(check string, security bool, language string) (string, string, string, string, error) {
+		if check != "both" || security || language != "zh" {
+			t.Fatalf("unexpected probe %s %v %s", check, security, language)
+		}
+		return "1.1.1.1", "", "", "", errors.New("location failed")
+	}
+	v4, v6, _ := OnlyBasicsIpInfo("zh")
+	if v4 != "1.1.1.1" || v6 != "" {
+		t.Fatal("missing IP identity")
 	}
 }

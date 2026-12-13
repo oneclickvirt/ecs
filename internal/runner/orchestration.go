@@ -41,7 +41,7 @@ var (
 	runLegacyMemory       = tests.MemoryTest
 	runLegacyDisk         = tests.DiskTest
 	runLegacyMedia        = tests.MediaTestForNetwork
-	runLegacySecurity     = utils.SecurityInfoCheck
+	runLegacySecurity     = utils.SecurityForAddresses
 	runLegacyEmail        = tests.EmailCheckContext
 	runLegacyUpstream     = tests.UpstreamsCheckTextContext
 	runLegacyRoute        = tests.NextTrace3CheckTextContext
@@ -507,7 +507,7 @@ func bufferedSecuritySection(ctx context.Context, config *params.Config, securit
 	if config == nil || ctx.Err() != nil || !waitIdentityReady(ctx) {
 		return ""
 	}
-	result := runLegacySecurity(config.Language)
+	result := runLegacySecurity(tests.IPV4, tests.IPV6, config.Language)
 	setBufferedInfo(securityInfo, result, infoMutex)
 	title := "IP-Quality-Check"
 	if config.Language == "zh" {

@@ -118,6 +118,10 @@ def remove_private_go_sources():
         'internal/tests/speed_private_registry.go',
         'internal/tests/speed_test.go',
     ]
+    # This generator also rebuilds tags predating the separate adapters.
+    if os.path.exists('utils/security_private.go') or os.path.exists('utils/security_public.go'):
+        activate_public_component('utils/security_public.go')
+        private_files.append('utils/security_private.go')
     for filepath in private_files:
         if not os.path.isfile(filepath):
             raise FileNotFoundError(f"Private source expected by public generator is missing: {filepath}")
@@ -197,11 +201,11 @@ def modify_utils_go(filepath):
     """
     content = read_file(filepath)
 
-    # basics/network is already imported as bnetwork. Remove the private
-    # import rather than importing the same package twice under two aliases.
+    # Earlier versions already imported bnetwork for IP-only profiles.
+    public_import = '' if 'bnetwork "github.com/oneclickvirt/basics/network"' in content else '\n\tbnetwork "github.com/oneclickvirt/basics/network"\n'
     content, import_replacements = re.subn(
         r'(?m)^\s*"github\.com/oneclickvirt/security/network"\r?\n',
-        '',
+        public_import,
         content,
     )
     if import_replacements != 1:

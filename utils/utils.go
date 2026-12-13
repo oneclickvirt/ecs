@@ -19,7 +19,6 @@ import (
 
 	"github.com/imroc/req/v3"
 	"github.com/oneclickvirt/UnlockTests/executor"
-	bnetwork "github.com/oneclickvirt/basics/network"
 	dnsresolver "github.com/oneclickvirt/basics/network/resolver"
 	networkutils "github.com/oneclickvirt/basics/network/utils"
 	"github.com/oneclickvirt/basics/system"
@@ -292,23 +291,10 @@ func chinaIPInfoClient(network string) *req.Client {
 
 // OnlyBasicsIpInfo 仅检查和输出IP信息
 func OnlyBasicsIpInfo(language string) (string, string, string) {
-	ipv4, ipv6, ipInfo, _, err := bnetwork.NetworkCheck("both", false, language)
-	if err != nil {
-		return "", "", ""
-	}
-	basicInfo := ipInfo
-	if strings.Contains(ipInfo, "IPV4") && strings.Contains(ipInfo, "IPV6") && ipv4 != "" && ipv6 != "" {
-		executor.IPV4 = true
-		executor.IPV6 = true
-	} else if strings.Contains(ipInfo, "IPV4") && ipv4 != "" {
-		executor.IPV4 = true
-		executor.IPV6 = false
-	} else if strings.Contains(ipInfo, "IPV6") && ipv6 != "" {
-		executor.IPV6 = true
-		executor.IPV4 = false
-	}
-	basicInfo = strings.ReplaceAll(basicInfo, "\n\n", "\n")
-	return ipv4, ipv6, basicInfo
+	ipv4, ipv6, ipInfo, _, _ := networkCheckFn("both", false, language)
+	// IP-only checks can identify an address without location or ASN text.
+	executor.IPV4, executor.IPV6 = ipv4 != "", ipv6 != ""
+	return ipv4, ipv6, strings.ReplaceAll(ipInfo, "\n\n", "\n")
 }
 
 // BasicsAndSecurityCheck 执行安全检查
@@ -324,9 +310,6 @@ func BasicsAndSecurityCheck(language, nt3CheckType string, securityCheckStatus b
 			}
 		}()
 		ipv4, ipv6, ipInfo, securityInfo, _ = networkCheckFn("both", securityCheckStatus, language)
-		// if err != nil {
-		// 	fmt.Println(err.Error())
-		// }
 	}()
 	wgt.Add(1)
 	go func() {
@@ -344,29 +327,12 @@ func BasicsAndSecurityCheck(language, nt3CheckType string, securityCheckStatus b
 	}()
 	wgt.Wait()
 	basicInfo := systemInfo + ipInfo
-	if strings.Contains(ipInfo, "IPV4") && strings.Contains(ipInfo, "IPV6") && ipv4 != "" && ipv6 != "" {
-		executor.IPV4 = true
-		executor.IPV6 = true
-		if nt3CheckType == "" {
-			nt3CheckType = "ipv4"
-		}
-	} else if strings.Contains(ipInfo, "IPV4") && ipv4 != "" {
-		executor.IPV4 = true
-		executor.IPV6 = false
-		if nt3CheckType == "" {
-			nt3CheckType = "ipv4"
-		}
-	} else if strings.Contains(ipInfo, "IPV6") && ipv6 != "" {
-		executor.IPV6 = true
-		executor.IPV4 = false
-		if nt3CheckType == "" {
-			nt3CheckType = "ipv6"
-		}
-	}
-	if nt3CheckType == "ipv4" && !strings.Contains(ipInfo, "IPV4") && strings.Contains(ipInfo, "IPV6") {
-		nt3CheckType = "ipv6"
-	} else if nt3CheckType == "ipv6" && !strings.Contains(ipInfo, "IPV6") && strings.Contains(ipInfo, "IPV4") {
+	executor.IPV4, executor.IPV6 = ipv4 != "", ipv6 != ""
+	switch {
+	case ipv4 != "" && (nt3CheckType == "" || (nt3CheckType == "ipv6" && ipv6 == "")):
 		nt3CheckType = "ipv4"
+	case ipv6 != "" && (nt3CheckType == "" || (nt3CheckType == "ipv4" && ipv4 == "")):
+		nt3CheckType = "ipv6"
 	}
 	basicInfo = strings.ReplaceAll(basicInfo, "\n\n", "\n")
 	return ipv4, ipv6, basicInfo, securityInfo, nt3CheckType
@@ -883,13 +849,28 @@ func precheckFamilyDialContext(dial func(context.Context, string, string) (net.C
 	}
 }
 
+// An authenticated HTTPS response proves transport connectivity even if
+// the site rejects HEAD, rate limits the request, or has a server error.
+// Provider-specific checks still determine unlock status independently.
+func httpsReachable(ctx context.Context, client *http.Client, addr string) bool {
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, addr, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := client.Do(request)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return true
+}
+
 // 前置联网能力检测
 func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 	if timeout < 2*time.Second {
 		timeout = 2 * time.Second
 	}
 	var wg sync.WaitGroup
-	resultChan := make(chan string, 8)
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	checks := []struct {
@@ -902,12 +883,19 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 		{"IPv4", "8.8.8.8:53", "udp4"},                // Google DNS
 		{"IPv6", "[2400:3200::1]:53", "udp6"},         // 阿里 IPv6 DNS
 		{"IPv6", "[2001:4860:4860::8888]:53", "udp6"}, // Google IPv6 DNS
+		// These HTTPS checks use the system resolver, independently of
+		// the public DNS servers above. Force the origin family on dial.
+		{"IPv4", "https://www.bing.com/", "http4"},
+		{"IPv6", "https://www.bing.com/", "http6"},
+		{"IPv4", "https://www.deepseek.com/", "http4"},
+		{"IPv6", "https://chat.deepseek.com/", "http6"},
 		// HTTP HEAD
 		{"IPv4", "https://www.baidu.com", "http4"},          // 百度
 		{"IPv4", "https://1.1.1.1", "http4"},                // Cloudflare
 		{"IPv6", "https://[2400:3200::1]", "http6"},         // 阿里 IPv6
 		{"IPv6", "https://[2606:4700:4700::1111]", "http6"}, // Cloudflare IPv6
 	}
+	resultChan := make(chan string, len(checks))
 	for _, check := range checks {
 		wg.Add(1)
 		go func(tag, addr, kind string) {
@@ -940,11 +928,11 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 				probeTimeout := timeout / 2
 				var resolver *net.Resolver
 				family := "tcp4"
-				if kind == "http4" {
-					resolver = makeResolver("udp4", "223.5.5.5:53")
-				} else {
-					resolver = makeResolver("udp6", "[2400:3200::1]:53")
+				if kind == "http6" {
 					family = "tcp6"
+				}
+				if addr == "https://www.baidu.com" {
+					resolver = makeResolver("udp4", "223.5.5.5:53")
 				}
 				dialer := &net.Dialer{
 					Timeout:  probeTimeout,
@@ -977,22 +965,8 @@ func CheckPublicAccess(timeout time.Duration) NetCheckResult {
 						return http.ErrUseLastResponse
 					},
 				}
-				req, err := http.NewRequestWithContext(ctx, "HEAD", addr, nil)
-				if err != nil {
-					return
-				}
-				resp, err := client.Do(req)
-				if err == nil && resp != nil {
-					if resp.Body != nil {
-						resp.Body.Close()
-					}
-					if resp.StatusCode < 500 {
-						select {
-						case resultChan <- tag:
-						case <-ctx.Done():
-							return
-						}
-					}
+				if httpsReachable(ctx, client, addr) {
+					resultChan <- tag
 				}
 			}
 		}(check.Tag, check.Addr, check.Kind)

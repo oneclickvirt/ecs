@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oneclickvirt/ecs/internal/params"
+	"github.com/oneclickvirt/ecs/internal/tests"
 	"github.com/oneclickvirt/ecs/utils"
 )
 
@@ -212,5 +213,22 @@ func TestCanceledConcurrentReportKeepsCompletedChaptersInOrder(t *testing.T) {
 	got := collectBufferedTaskResults(ctx, []<-chan string{first, pending, last})
 	if len(got) != 3 || got[0] != "basic" || got[1] != "" || got[2] != "media" {
 		t.Fatalf("completed chapters lost at cancellation: %q", got)
+	}
+}
+
+func TestSecurityStageUsesPublishedAddresses(t *testing.T) {
+	oldProbe, previous4, previous6 := runLegacySecurity, tests.IPV4, tests.IPV6
+	t.Cleanup(func() { runLegacySecurity, tests.IPV4, tests.IPV6 = oldProbe, previous4, previous6 })
+	tests.IPV4, tests.IPV6 = "1.1.1.1", "2606:4700:4700::1111"
+	runLegacySecurity = func(v4, v6, language string) string {
+		if v4 != tests.IPV4 || v6 != tests.IPV6 || language != "zh" {
+			t.Fatalf("lost identity: %q %q %q", v4, v6, language)
+		}
+		return "quality result\n"
+	}
+	var quality string
+	text := bufferedSecuritySection(context.Background(), &params.Config{Language: "zh"}, &quality, nil)
+	if quality != "quality result\n" || !strings.Contains(text, quality) {
+		t.Fatalf("lost partial quality report %q", text)
 	}
 }

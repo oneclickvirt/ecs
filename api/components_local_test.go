@@ -1747,11 +1747,26 @@ func TestPublicIPMustUseTheCompleteResponse(t *testing.T) {
 		{"2001:db8::100", "ipv6", "2001:db8::100"},
 		{"2001:db8::10", "ipv4", ""},
 		{"192.0.2.1 garbage", "ipv4", ""},
+		{"::ffff:192.0.2.1", "ipv4", ""},
+		{"::ffff:192.0.2.1", "ipv6", ""},
+		{"127.0.0.1", "ipv4", ""},
+		{"fd00::1", "ipv6", ""},
 		{"192.0.2.1" + strings.Repeat(" ", 128), "ipv4", ""},
 	} {
 		got := readPublicIP(iotest.OneByteReader(strings.NewReader(tc.input)), tc.family)
 		if got != tc.want {
 			t.Errorf("readPublicIP(%q, %q) = %q", tc.input, tc.family, got)
+		}
+	}
+}
+
+func TestStructuredIdentityRetainsPartialResultOnFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct{ v4, v6 string }{{"1.1.1.1", ""}, {"", "2606:4700:4700::1111"}} {
+		v4, v6 := structuredIdentity(ctx, tc.v4, tc.v6, true, true)
+		if v4 != tc.v4 || v6 != tc.v6 {
+			t.Fatalf("existing address lost: %s %s", v4, v6)
 		}
 	}
 }
