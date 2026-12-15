@@ -44,13 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: [0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5]
-        include:
-          - cordis: 4.1.0
-            registry: '@deepseek-ai/dsh-tool-executor-native'
-          - dsh: 0.2.3-alpha.3
-            cordis: 4.2.0-alpha.2
-            registry: '@deepseek-ai/dsh-tool-registry-native'
+        dsh: [0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5, 0.2.3-alpha.3, 0.2.3-alpha.4, 0.3.0-rc.1, 0.3.0-rc.2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,11 +54,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Install isolated DSH services
-        run: >-
-          npm install --prefix "$RUNNER_TEMP/goecs-dsh-host" --ignore-scripts --no-audit --no-fund
-          @deepseek-ai/cordis@${{ matrix.cordis }}
-          @deepseek-ai/dsh-tools@${{ matrix.dsh }}
-          @deepseek-ai/dsh-system-prompt@${{ matrix.dsh }}
-          ${{ matrix.registry }}@${{ matrix.dsh }}
-      - run: node scripts/check_dsh_host.mjs "$RUNNER_TEMP/goecs-dsh-host" "${{ matrix.registry }}"
+      - name: Prepare isolated official native host
+        env:
+          DSH_VERSION: ${{ matrix.dsh }}
+        run: |
+          packages=(app-boot system-prompt tools)
+          case "$DSH_VERSION" in
+            0.2.2-*) packages+=(tool-executor-native) ;;
+            0.2.3-alpha.3) packages+=(tool-registry-native session-projection) ;;
+            *) packages+=(tool-registry-native session-projection session-data-persisted) ;;
+          esac
+          services=()
+          for package in "${packages[@]}"; do
+            services+=("@deepseek-ai/dsh-$package@$DSH_VERSION")
+          done
+          npm install --prefix "$RUNNER_TEMP/dsh-host" --ignore-scripts --no-audit --no-fund "${services[@]}"
+      - run: node scripts/check_dsh_host.mjs "$RUNNER_TEMP/dsh-host"

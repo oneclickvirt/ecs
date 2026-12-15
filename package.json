@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-goecs",
-  "version": "0.2.40",
+  "version": "0.2.41",
   "description": "Run GoECS locally or over SSH in DeepSeek Harness and read, copy or export faithful TXT, HTML, Markdown and JSON reports.",
   "type": "module",
   "license": "GPL-3.0-only",
@@ -17,7 +17,7 @@
   ],
   "engines": {
     "node": ">=22.6.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.3 <0.2.3"
+    "dsh": ">=0.2.2-rc.1"
   },
   "exports": {
     ".": "./agent/dsh-plugin.mjs",
