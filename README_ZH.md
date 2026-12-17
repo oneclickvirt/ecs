@@ -513,10 +513,6 @@ GOOS=darwin GOARCH=amd64 go build -ldflags="-checklinkname=0" -o goecs_darwin
   <img src="https://linuxone.cloud.marist.edu/oss/resources/images/linuxonelogo03.png" alt="ibm" style="height: 50px;">
 </a>
 
-<a href="https://console.zmto.com/?affid=1524" target="_blank">
-  <img src="https://console.zmto.com/templates/2019/dist/images/logo_dark.svg" alt="zmto" style="height: 50px;">
-</a>
-
 ## History Usage
 
 ![goecs](https://hits.spiritlhl.net/chart/goecs.svg)
