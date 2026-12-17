@@ -85,6 +85,24 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   await until(() => final()?.querySelector('iframe'))
   assert.equal(final().querySelector('select').value, 'html')
   assert.equal(final().querySelector('iframe').getAttribute('src'), share + '?embed=goecs&lang=zh')
+  const frame = final().querySelector('iframe')
+  const origin = new URL(share).origin
+  const send = (data, from = origin, source = frame.contentWindow) => act(async () => {
+    window.dispatchEvent(new window.MessageEvent('message', { origin: from, source, data: { id: 'known-report', ...data } }))
+  })
+  const messages = []
+  frame.contentWindow.postMessage = (data, to) => messages.push([data.fullscreen, to])
+  await send({ type: 'goecs.pastebin.report', state: 'ready' })
+  const expand = { type: 'goecs.pastebin.fullscreen', fullscreen: true }
+  await send(expand, 'https://example.org')
+  await send(expand, origin, window)
+  await send({ ...expand, id: 'another-report' })
+  assert.ok(!final().classList.contains('ge-expanded'))
+  await send(expand)
+  assert.ok(final().classList.contains('ge-expanded'))
+  assert.equal(final().querySelector('iframe'), frame)
+  await send({ ...expand, fullscreen: false })
+  assert.deepEqual(messages, [[false, origin], [true, origin], [false, origin]])
   assert.ok(!actions.includes('report'))
   assert.ok(window.document.querySelector('.ge-terminal').textContent.includes('分数: 123'))
   assert.ok(window.document.querySelector('.ge-terminal').textContent.startsWith('----VPS融合怪测试----'))
@@ -112,6 +130,22 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   await act(async () => { viewMode.value = 'txt'; viewMode.dispatchEvent(new window.Event('change', { bubbles: true })) })
   await until(() => window.document.querySelector('.ge-report pre')?.textContent.startsWith('----VPS融合怪测试----'))
   assert.ok(!window.document.querySelector('.ge-report pre').textContent.includes('请选择测试方案'))
+  await act(async () => button('全屏展示').click())
+  assert.ok(button('退出全屏'))
+  await act(async () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })))
+  assert.ok(button('全屏展示'))
+  // A slow Electron fullscreen transition must not reopen a cancelled reader.
+  Object.defineProperty(window.document, 'fullscreenEnabled', { value: true })
+  let owner = null
+  Object.defineProperty(window.document, 'fullscreenElement', { get: () => owner })
+  final().requestFullscreen = async () => {}
+  window.document.exitFullscreen = async () => { owner = null }
+  await act(async () => button('全屏展示').click())
+  await act(async () => button('退出全屏').click())
+  owner = final()
+  await act(async () => window.document.dispatchEvent(new window.Event('fullscreenchange')))
+  assert.equal(owner, null)
+  assert.ok(button('全屏展示'))
   await act(async () => button('历史记录').click())
   await until(() => window.document.querySelector('.ge-history-item'))
   assert.ok(window.document.querySelector('.ge-history-item a[href="' + share + '"]'))

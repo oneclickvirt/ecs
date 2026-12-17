@@ -5,7 +5,7 @@ const (
 	Version = "v1.0.0"
 
 	// DefaultVersion 默认的ECS版本号
-	DefaultVersion = "v0.2.41"
+	DefaultVersion = "v0.2.42"
 )
 
 // 测试方法常量
