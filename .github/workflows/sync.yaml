@@ -96,7 +96,11 @@ jobs:
         printf 'machine cnb.cool\nlogin %s\npassword %s\n' "$CNB_USERNAME" "$CNB_TOKEN" > "$NETRC_PATH"
         chmod 600 "$NETRC_PATH"
         for attempt in 1 2 3; do
-          if git -c http.version=HTTP/1.1 push --force target HEAD:refs/heads/main; then
+          echo "Pushing $RELEASE_TAG to CNB (attempt $attempt/3)"
+          # A stalled HTTP upload must return control to the retry loop.
+          if timeout --kill-after=15s 8m git -c http.version=HTTP/1.1 \
+            -c http.lowSpeedLimit=4096 -c http.lowSpeedTime=120 \
+            push --progress --force target HEAD:refs/heads/main; then
             exit 0
           fi
           if [[ "$attempt" == 3 ]]; then
