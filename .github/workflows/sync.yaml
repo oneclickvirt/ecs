@@ -13,7 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    steps:
+    outputs: &sync-result
+      retry: ${{ steps.push.outputs.retry }}
+    steps: &sync-steps
     - name: Load trusted network recovery helpers
       shell: bash
       run: |
@@ -79,6 +81,7 @@ jobs:
         gh release download "$RELEASE_TAG" --repo "${{ github.repository }}" --dir .
       shell: bash
     - name: Push to target repository
+      id: push
       if: steps.release.outputs.publish == 'true'
       env:
         RELEASE_TAG: ${{ steps.release.outputs.release_tag }}
@@ -95,20 +98,31 @@ jobs:
         git remote add target https://cnb.cool/oneclickvirt/ecs.git
         printf 'machine cnb.cool\nlogin %s\npassword %s\n' "$CNB_USERNAME" "$CNB_TOKEN" > "$NETRC_PATH"
         chmod 600 "$NETRC_PATH"
-        for attempt in 1 2 3; do
-          echo "Pushing $RELEASE_TAG to CNB (attempt $attempt/3)"
-          # A stalled HTTP upload must return control to the retry loop.
-          if timeout --kill-after=15s 8m git -c http.version=HTTP/1.1 \
-            -c http.lowSpeedLimit=4096 -c http.lowSpeedTime=120 \
-            push --progress --force target HEAD:refs/heads/main; then
-            exit 0
-          fi
-          if [[ "$attempt" == 3 ]]; then
-            echo "CNB release sync failed after ${attempt} attempts" >&2
-            exit 1
-          fi
-          sleep "$((attempt * 15))"
-        done
+        # Retry slow routes on fresh runners. Let the final transfer keep
+        # progressing even on a slow link, but still detect a stalled upload.
+        push=(push --progress --force target HEAD:refs/heads/main)
+        if [[ "$GITHUB_JOB" == sync-final ]]; then
+          git -c http.version=HTTP/1.1 -c http.lowSpeedLimit=4096 -c http.lowSpeedTime=120 "${push[@]}"
+        elif ! timeout --kill-after=15s 8m git -c http.version=HTTP/1.1 \
+          -c http.lowSpeedLimit=131072 -c http.lowSpeedTime=90 "${push[@]}"; then
+          echo "::warning::CNB upload did not complete. Retrying on a fresh runner."
+          echo 'retry=true' >> "$GITHUB_OUTPUT"
+        fi
+  sync-retry:
+    needs: sync-release
+    if: needs.sync-release.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs: *sync-result
+    steps: *sync-steps
+  sync-final:
+    needs: sync-retry
+    if: needs.sync-retry.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps: *sync-steps
 'on':
   workflow_run:
     workflows:
