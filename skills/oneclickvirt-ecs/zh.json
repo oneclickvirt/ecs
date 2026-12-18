@@ -215,5 +215,9 @@
   "noShare": "没有公开分享链接",
   "administratorStart": "使用 root／管理员权限开始测试",
   "administratorFirewallStart": "使用 root／管理员权限并启用防火墙",
-  "currentStart": "普通权限继续测试"
+  "currentStart": "普通权限继续测试",
+  "pastebin": "Pastebin 测评报告",
+  "about": "关于本项目",
+  "aboutDescription": "GoECS 是 VPS 融合怪的 Go 版本，可在 DSH 中测试本机或 SSH 远程服务器，并查看和分享测试报告。",
+  "repository": "GitHub 仓库"
 }

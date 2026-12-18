@@ -215,5 +215,9 @@
   "noShare": "No public share link",
   "administratorStart": "Administrator / root",
   "administratorFirewallStart": "Administrator / root + firewall",
-  "currentStart": "Continue with current account"
+  "currentStart": "Continue with current account",
+  "pastebin": "Pastebin reports",
+  "about": "About this project",
+  "aboutDescription": "GoECS is the Go edition of VPS Fusion Monster. Run local or SSH-based server tests in DSH, then review and share the reports.",
+  "repository": "GitHub repository"
 }
