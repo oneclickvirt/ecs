@@ -39,12 +39,19 @@ jobs:
         run: node --test --test-name-pattern="native Windows firewall" agent/dsh-runtime.test.mjs
       - run: npm pack --dry-run
   native-host:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
-        dsh: [0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5, 0.2.3-alpha.3, 0.2.3-alpha.4, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3]
+        os: [ubuntu-latest]
+        dsh: [0.2.1-rc.3, 0.2.1-rc.5, 0.2.2-rc.1, 0.2.2-rc.3, 0.2.2-rc.5, 0.2.3-alpha.3, 0.2.3-alpha.4, 0.3.0-rc.1, 0.3.0-rc.2, 0.3.0-rc.3, 0.3.0-rc.4]
+        include:
+          - os: windows-latest
+            dsh: 0.2.1-rc.3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +67,7 @@ jobs:
         run: |
           packages=(app-boot system-prompt tools)
           case "$DSH_VERSION" in
+            0.2.1-*) ;; # Tool execution is built into dsh-tools.
             0.2.2-*) packages+=(tool-executor-native) ;;
             0.2.3-alpha.3) packages+=(tool-registry-native session-projection) ;;
             *) packages+=(tool-registry-native session-projection session-data-persisted) ;;
