@@ -53,16 +53,18 @@ window.__ModuleLoader__.load({
     }
     const pastebinOrigin = 'https://paste.spiritlhl.net'
     const readerCSS = `
+      .ge [data-goecs-final-report]:not(.ge-expanded) { padding-inline:clamp(8px,2%,21px) }
       .ge-report { min-width:0; overflow:auto; overscroll-behavior-x:contain }
       .ge-report pre, .ge-report th, .ge-report td, .ge-report li { white-space:pre; overflow-wrap:normal; word-break:normal }
       .ge-report pre, .ge-report table { width:max-content; min-width:100% }
       .ge-report ul { width:max-content }
-      .ge-pastebin iframe { width:100%; height:min(72vh,850px); min-height:420px; border:0 }
+      .ge-pastebin { min-width:0 }
+      .ge-pastebin iframe:not([hidden]) { display:block; width:100%; height:min(72vh,850px); border:0 }
       [data-goecs-keeper]:has(.ge-expanded) { z-index:10000!important }
       .ge .ge-expanded { position:fixed; inset:0; z-index:1; width:100%; height:100%; max-width:none; max-height:none; margin:0; border:0; border-radius:0; display:flex; flex-direction:column; overflow:auto; padding:12px 16px }
       .ge .ge-expanded:not(:fullscreen) { padding-top:calc(12px + var(--dsh-frame-top-clearance,0px)) }
       .ge-expanded > .ge-report, .ge-expanded > .ge-pastebin { flex:1; min-height:0 }
-      .ge-expanded .ge-pastebin iframe { height:100%; min-height:0; display:block }
+      .ge-expanded .ge-pastebin iframe:not([hidden]) { height:100%; min-height:0 }
     `
     function Reader({ children }) {
       const node = React.useRef(null)
@@ -325,7 +327,7 @@ window.__ModuleLoader__.load({
                 key: name, value: name, disabled: name === 'html' && !shareURL,
               }, t(name))))),
               h('div', { className: 'ge-row' },
-                shareURL && h('a', { href: shareURL, target: '_blank', rel: 'noreferrer noopener' }, t('openPastebin')),
+                shareURL && h('a', { href: mode === 'html' ? shareURL + '?mode=report' : shareURL, target: '_blank', rel: 'noreferrer noopener' }, t('openPastebin')),
                 mode === 'md' && button(t(source ? 'preview' : 'source'), () => setSource(!source)),
                 mode !== 'html' && button(t(expanded ? 'exitFullscreen' : 'fullscreen'), () => toggle(!expanded), { 'aria-pressed': expanded, disabled: false }),
                 mode !== 'html' && button(t('copy'), copy, { disabled: busy || !currentResult }),
