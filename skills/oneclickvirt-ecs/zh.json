@@ -219,5 +219,10 @@
   "pastebin": "Pastebin 测评报告",
   "about": "关于本项目",
   "aboutDescription": "GoECS 是 VPS 融合怪的 Go 版本，可在 DSH 中测试本机或 SSH 远程服务器，并查看和分享测试报告。",
-  "repository": "GitHub 仓库"
+  "repository": "GitHub 仓库",
+  "pluginUpdateAvailable": "GoECS 插件有新版本",
+  "pluginUpdateVersions": "当前版本 {current}，最新版本 {latest}。",
+  "openPluginManager": "在 DSH 插件管理器查看更新",
+  "pluginUpdateCheckFailed": "暂时无法检查 GoECS 插件更新。",
+  "checkPluginUpdateAgain": "重新检查"
 }

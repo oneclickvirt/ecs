@@ -219,5 +219,10 @@
   "pastebin": "Pastebin reports",
   "about": "About this project",
   "aboutDescription": "GoECS is the Go edition of VPS Fusion Monster. Run local or SSH-based server tests in DSH, then review and share the reports.",
-  "repository": "GitHub repository"
+  "repository": "GitHub repository",
+  "pluginUpdateAvailable": "A GoECS plugin update is available",
+  "pluginUpdateVersions": "Current version {current}, latest version {latest}.",
+  "openPluginManager": "View update in DSH Plugin Manager",
+  "pluginUpdateCheckFailed": "The GoECS plugin update check could not finish.",
+  "checkPluginUpdateAgain": "Check again"
 }

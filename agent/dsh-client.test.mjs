@@ -13,7 +13,7 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   const oldWindow = globalThis.window, oldDocument = globalThis.document
   globalThis.window = window; globalThis.document = window.document; globalThis.IS_REACT_ACT_ENVIRONMENT = true
   const { createRoot } = await import('react-dom/client')
-  const h = React.createElement, slots = new Map(), cleanups = []
+  const h = React.createElement, slots = new Map(), cleanups = [], openedBundles = []
   let plugin, dictionaries, selected = true, task, submitted, enginePath = '', preparationCalls = 0, historyRemark = '', historyDeleted = false
   const actions = []
   const share = 'https://paste.spiritlhl.net/#/show/known-report'
@@ -22,7 +22,8 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   window.ResizeObserver = class { observe() {} disconnect() {} }
   window.HTMLElement.prototype.getBoundingClientRect = () => ({ top: 40, left: 220, width: 1000, height: 850 })
   window.__ModuleLoader__ = { load: module => { plugin = module.factory(() => React) } }
-  window.fetch = async (_url, init) => {
+  window.fetch = async (url, init) => {
+    if (String(url).startsWith('https://registry.npmjs.org/')) return Response.json({ name: 'dsh-plugin-goecs', version: '0.2.49' })
     const input = JSON.parse(init.body); actions.push(input.action); let data
     if (input.action === 'status') data = { settings: { ...settings, binaryPath: enginePath }, targets: [{ id: 'local' }], tasks: task ? [task] : [], menus: MENU }
     else if (input.action === 'prepare') { preparationCalls++; if (preparationCalls === 1) return Response.json({ error: { code: 'DOWNLOAD_FAILED', message: 'Simulated ECONNRESET' } }, { status: 400 }); enginePath = '/verified/goecs'; data = { binaryPath: enginePath, flags } }
@@ -37,15 +38,20 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
     return Response.json({ data })
   }
   vm.runInContext(await readFile(new URL('./dsh-client.js', import.meta.url), 'utf8'), dom.getInternalVMContext())
-  plugin.apply({ effect: fn => cleanups.push(fn()), locale: { register: (_key, value) => { dictionaries = value; return () => {} }, bind: () => key => dictionaries.zh[key] || key }, slots: { inject: (_slot, fn) => fn(), register: (options, component) => { slots.set(options.name, component); return () => {} } }, layout: { selectPanel: () => {} } })
+  plugin.apply({ get: name => name === 'pluginNavigation' ? { openBundle: name => openedBundles.push(name) } : undefined, effect: fn => cleanups.push(fn()), locale: { register: (_key, value) => { dictionaries = value; return () => {} }, bind: () => key => dictionaries.zh[key] || key }, slots: { inject: (_slot, fn) => fn(), register: (options, component) => { slots.set(options.name, component); return () => {} } }, layout: { selectPanel: () => {} } })
   const root = createRoot(window.document.getElementById('root'))
   const render = () => { const Seat = slots.get('main'), Keeper = slots.get('shell.overlay'); root.render(h(React.Fragment, null, selected ? h(Seat) : h('div', null, 'Other DSH page'), h(Keeper, { t: key => dictionaries.zh[key] || key }))) }
   t.after(async () => { await act(async () => root.unmount()); for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup(); window.close(); globalThis.window = oldWindow; globalThis.document = oldDocument; delete globalThis.IS_REACT_ACT_ENVIRONMENT })
   const until = async predicate => { for (let i = 0; i < 100; i++) { await act(async () => { await pause(30) }); if (predicate()) return } assert.fail('UI condition did not become true') }
   const button = text => [...window.document.querySelectorAll('button')].find(node => node.textContent === text)
+  const primaryStart = () => [...window.document.querySelectorAll('button.ge-primary')].find(node => node.textContent === '开始测试')
   const navButton = text => [...window.document.querySelectorAll('.ge-nav button')].find(node => node.textContent === text)
   await act(async () => render())
   await until(() => button('重试准备本体'))
+  await until(() => window.document.querySelector('[data-plugin-update]'))
+  assert.match(window.document.querySelector('[data-plugin-update]').textContent, /0\.2\.48.*0\.2\.49/)
+  await act(async () => button('在 DSH 插件管理器查看更新').click())
+  assert.deepEqual(openedBundles, ['dsh-plugin-goecs'])
   assert.deepEqual([...window.document.querySelectorAll('.ge-nav button')].map(node => node.textContent), ['插件设置', '开始测试', '测试报告', '历史记录', '关于本项目'])
   await act(async () => navButton('插件设置').click())
   assert.ok([...window.document.querySelectorAll('.ge-card h2')].some(node => node.textContent === '插件设置'))
@@ -54,7 +60,7 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   assert.equal(window.document.querySelector('[data-goecs-about] a[href="https://github.com/oneclickvirt/ecs"]')?.textContent, 'GitHub 仓库')
   assert.equal(window.document.querySelector('[data-goecs-about] a[href="https://paste.spiritlhl.net/"]')?.textContent, 'Pastebin 测评报告')
   await act(async () => button('开始测试').click())
-  assert.equal(window.document.querySelector('button.ge-primary').disabled, true)
+  assert.equal(primaryStart().disabled, true)
   assert.equal(submitted, undefined)
   await act(async () => button('重试准备本体').click())
   await until(() => window.document.querySelector('[data-goecs-option="cpu-method"]'))
@@ -65,7 +71,7 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   assert.equal(window.document.querySelector('details').open, false)
   assert.ok([...window.document.querySelectorAll('label')].find(node => node.textContent === '公开上传并生成分享链接').querySelector('input').checked)
   await act(async () => { cpu.value = 'winsat'; cpu.dispatchEvent(new window.Event('change', { bubbles: true })) })
-  await act(async () => window.document.querySelector('button.ge-primary').click())
+  await act(async () => primaryStart().click())
   await until(() => button('使用 root／管理员权限并启用防火墙'))
   assert.ok(button('普通权限继续测试'))
   assert.ok(window.document.querySelector('[role=dialog]').textContent.includes('Windows 防火墙'))
@@ -174,7 +180,7 @@ test('live terminal, finalized Pastebin reports, manual modes and navigation ret
   await act(async () => button('开始测试').click())
   const nextUpload = [...window.document.querySelectorAll('label')].find(node => node.textContent.includes('公开上传并生成分享链接')).querySelector('input')
   await act(async () => nextUpload.click())
-  await act(async () => window.document.querySelector('button.ge-primary').click())
+  await act(async () => primaryStart().click())
   await until(() => button('使用 root／管理员权限并启用防火墙'))
   await act(async () => button('使用 root／管理员权限并启用防火墙').click())
   assert.equal(submitted.options.upload, false)
